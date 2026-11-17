@@ -10,6 +10,7 @@ const INK := Color("143734")
 const CREAM := Color("f5e7c4")
 var completed: Array[bool] = []
 var unlocked_count := 1
+var developer_mode := false
 var selected := 0
 var node_buttons: Array[Button] = []
 var detail_title: Label
@@ -22,6 +23,7 @@ var header: Label
 var progress: Label
 var phase_clock := 0.0
 var _node_names: Array[Label] = []
+var developer_button: Button
 
 func _ready() -> void:
  var layout:=get_node_or_null("MapLayout")
@@ -48,6 +50,7 @@ func reload_progress() -> void:
  completed.clear()
  var save := ConfigFile.new()
  save.load(SAVE_PATH)
+ developer_mode = bool(save.get_value("settings", "developer_mode", false))
  for i in range(5):
   completed.append(bool(save.get_value("level%d" % (i+1), "completed", false)))
  unlocked_count = 1
@@ -61,7 +64,7 @@ func reload_progress() -> void:
   _refresh_progress()
 
 func can_launch(chapter_index: int) -> bool:
- return chapter_index >= 0 and chapter_index < 5 and chapter_index < unlocked_count
+ return chapter_index >= 0 and chapter_index < 5 and (developer_mode or chapter_index < unlocked_count)
 
 func _label(text: String, font_size: int, color: Color, at: Vector2, extent: Vector2, parent: Node) -> Label:
  var label := Label.new()
@@ -98,6 +101,18 @@ func _build_ui() -> void:
  _label("КАРТА ПУТЕШЕСТВИЯ", 14, Color("9cb4a7"), Vector2(866,36), Vector2(370,24), root).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
  progress = _label("",19,CREAM,Vector2(920,65),Vector2(316,29),root)
  progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+ developer_button = Button.new()
+ developer_button.name = "DeveloperMode"
+ developer_button.position = Vector2(922, 91)
+ developer_button.size = Vector2(303, 30)
+ developer_button.focus_mode = Control.FOCUS_NONE
+ developer_button.add_theme_font_size_override("font_size", 13)
+ developer_button.add_theme_color_override("font_color", CREAM)
+ developer_button.add_theme_stylebox_override("normal", _style(Color("173b32"), Color("607d69"), 6))
+ developer_button.add_theme_stylebox_override("hover", _style(Color("285849"), GOLD, 6, 2))
+ developer_button.add_theme_stylebox_override("pressed", _style(Color("48694f"), Color("fff1be"), 6))
+ developer_button.pressed.connect(_toggle_developer_mode)
+ root.add_child(developer_button)
  for i in range(5):
   var button := Button.new()
   button.name = "Chapter%d" % (i+1)
@@ -153,11 +168,22 @@ func _refresh_progress() -> void:
   if not value:
    break
   done += 1
- progress.text = "%d из 5 испытаний пройдено" % done
+ progress.text = "РЕЖИМ РАЗРАБОТЧИКА" if developer_mode else "%d из 5 испытаний пройдено" % done
+ if is_instance_valid(developer_button):
+  developer_button.text = "◆ DEV ВКЛ · ДОСТУПНЫ ВСЕ ГЛАВЫ" if developer_mode else "◇ DEV · ОТКРЫТЬ ВСЕ ГЛАВЫ"
  header.text = "ЛЕТОПИСЬ АЯГОЗА" if done == 5 else "ҚАБАНБАЙ"
  header.add_theme_font_size_override("font_size",31 if done == 5 else 36)
  for i in range(_node_names.size()):
   _node_names[i].add_theme_color_override("font_color",CREAM if can_launch(i) else Color("b1bc9e"))
+
+func _toggle_developer_mode() -> void:
+ developer_mode = not developer_mode
+ var save := ConfigFile.new()
+ save.load(SAVE_PATH)
+ save.set_value("settings", "developer_mode", developer_mode)
+ save.save(SAVE_PATH)
+ _select(selected)
+ _refresh_progress()
 
 func _select(index: int) -> void:
  selected = clampi(index,0,4)
@@ -240,6 +266,8 @@ func _input(event: InputEvent) -> void:
    _select(selected-1)
   elif key in [KEY_ENTER,KEY_KP_ENTER]:
    _launch()
+  elif key == KEY_F2:
+   _toggle_developer_mode()
 
 func _process(delta: float) -> void:
  phase_clock += delta

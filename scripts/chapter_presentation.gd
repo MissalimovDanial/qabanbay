@@ -166,7 +166,7 @@ static func cover_region(index: int, target_size: Vector2) -> Rect2:
 func draw_story(node:Node2D,index:int,time:float,first:bool) -> void:
  node.draw_rect(Rect2(0,0,1280,720),Color("182b2b"))
  node.draw_set_transform(Vector2.ZERO)
- node.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+ node.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  scene_art.background(node,time*10,Vector2(1280,720),chapter)
  scene_art.ground(node,0,1280,550,[],[])
  if chapter==1:

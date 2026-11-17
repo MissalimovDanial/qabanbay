@@ -11,8 +11,10 @@ var empty_heart: Texture2D
 var health := 6
 var stamina_percent := 100
 var exhausted := false
+var chapter_age := 1
 
 func configure(frames: SpriteFrames, age: int, full_heart: Texture2D, lost_heart: Texture2D) -> void:
+ chapter_age = age
  portrait = frames.get_frame_texture("idle", 0)
  if age == 1:
   portrait_region = Rect2(166, 63, 63, 63)
@@ -35,22 +37,35 @@ func update_status(new_health: int, new_stamina: float, is_exhausted: bool) -> v
 func _draw() -> void:
  if portrait == null:
   return
- draw_rect(Rect2(3, 5, 285, 91), Color(0.03, 0.05, 0.06, 0.35))
- draw_rect(Rect2(0, 0, 285, 91), INK)
- draw_rect(Rect2(0, 0, 285, 91), GOLD, false, 2)
- draw_rect(Rect2(8, 8, 75, 75), Color("#3f6769"))
- draw_texture_rect_region(portrait, Rect2(9, 9, 73, 73), portrait_region)
- draw_rect(Rect2(8, 8, 75, 75), GOLD, false, 1)
- draw_line(Vector2(93, 39), Vector2(274, 39), Color("#628384"), 1)
+ # All values are aligned to the pixel grid, so this HUD stays sharp on phones.
+ draw_rect(Rect2(3, 5, 315, 103), Color(0.03, 0.05, 0.06, 0.42))
+ draw_rect(Rect2(0, 0, 315, 103), INK)
+ draw_rect(Rect2(0, 0, 315, 103), GOLD, false, 2)
+ draw_rect(Rect2(8, 8, 78, 78), Color("#31585b"))
+ draw_texture_rect_region(portrait, Rect2(10, 10, 74, 74), portrait_region)
+ draw_rect(Rect2(8, 8, 78, 78), GOLD, false, 1)
+ _ornament(Vector2(92, 13), 1.0)
+ _ornament(Vector2(300, 13), -1.0)
+ var hero_name := "ЕРАСЫЛ" if chapter_age == 1 else "КАБАНБАЙ"
+ var rank := "ЮНЫЙ ВОИН" if chapter_age == 1 else "БАТЫР" if chapter_age <= 3 else "ОПЫТНЫЙ БАТЫР"
+ draw_string(ThemeDB.fallback_font, Vector2(97, 23), hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff0cb"))
+ draw_string(ThemeDB.fallback_font, Vector2(97, 37), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("a6d7cb"))
+ draw_line(Vector2(94, 42), Vector2(304, 42), Color("628384"), 1)
  for index in range(6):
   var icon := heart if index < health else empty_heart
-  draw_texture_rect(icon, Rect2(95 + index * 30, 11, 24, 22), false)
+  draw_texture_rect(icon, Rect2(97 + index * 34, 49, 27, 25), false)
  for index in range(5):
   var fill := clampf((stamina_percent - index * 20) / 20.0, 0.0, 1.0)
-  var origin := Vector2(96 + index * 35, 47)
+  var origin := Vector2(98 + index * 39, 77)
   var points := PackedVector2Array()
   for point in BOLT:
    points.append(origin + point)
   draw_colored_polygon(points, Color("#183742").lerp(Color("#68ccff"), fill))
   points.append(points[0])
   draw_polyline(points, Color("#427184").lerp(Color("#b4e9ff"), fill), 1.5)
+
+func _ornament(at: Vector2, direction: float) -> void:
+ var ink := Color("d7b374")
+ draw_line(at, at + Vector2(10 * direction, 0), ink, 1)
+ draw_line(at + Vector2(5 * direction, -4), at + Vector2(9 * direction, 0), ink, 1)
+ draw_line(at + Vector2(5 * direction, 4), at + Vector2(9 * direction, 0), ink, 1)

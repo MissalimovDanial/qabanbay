@@ -13,6 +13,7 @@ func check(condition: bool, message: String) -> void:
 func fixture(cleared: Array) -> void:
  var save := ConfigFile.new()
  save.set_value("settings","muted",true)
+ save.set_value("settings","developer_mode",false)
  for chapter in cleared:
   save.set_value("level%d" % chapter,"completed",true)
  check(save.save(Hub.SAVE_PATH) == OK,"Campaign fixture saved")
@@ -30,6 +31,12 @@ func run() -> void:
  for i in range(5):
   check(hub.can_launch(i) == (i==0),"Fresh chapter %d lock" % (i+1))
  check(not hub.can_launch(-1) and not hub.can_launch(5),"Out-of-range chapters are rejected")
+ hub._toggle_developer_mode()
+ check(hub.developer_mode,"Developer mode is enabled")
+ for i in range(5):
+  check(hub.can_launch(i),"Developer mode opens chapter %d" % (i+1))
+ hub._toggle_developer_mode()
+ check(not hub.developer_mode and hub.can_launch(0) and not hub.can_launch(4),"Developer mode returns to story locks")
  hub._select(4)
  check(hub.selected == 4 and hub.launch_button.disabled,"Locked chapter can be inspected but not started")
  check(hub.detail_status.text.contains("ЗАКРЫТО"),"Locked chapter explains its status")

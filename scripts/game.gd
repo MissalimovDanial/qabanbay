@@ -144,6 +144,7 @@ var audio: Node
 var ui: CanvasLayer
 var hud: Label
 var player_hud: Control
+var chapter_banner: Control
 var loot_label: Label
 var objective: Label
 var hint: Label
@@ -297,11 +298,17 @@ func _build_ui() -> void:
  player_hud = preload("res://scripts/ui/player_hud.gd").new()
  player_hud.name = "PlayerHUD"
  player_hud.position = Vector2(18, 16)
- player_hud.size = Vector2(285, 91)
+ player_hud.size = Vector2(315, 103)
  player_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
  root.add_child(player_hud)
  var hero_bank := CharacterFrames.hero_bank(chapter_number)
  player_hud.configure(character_frames.action_banks[hero_bank], chapter_number, art.icon("heart"), art.icon("empty_heart"))
+ chapter_banner = preload("res://scripts/ui/chapter_banner.gd").new()
+ chapter_banner.name = "ChapterBanner"
+ chapter_banner.position = Vector2(475, 18)
+ chapter_banner.size = Vector2(330, 62)
+ chapter_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ root.add_child(chapter_banner)
  hud = _label(22)
  hud.position = Vector2(25, 18)
  root.add_child(hud)
@@ -1252,6 +1259,9 @@ func _refresh_ui() -> void:
  var active := phase in [Phase.EXPLORE, Phase.FIGHT]
  player_hud.visible = active
  player_hud.update_status(hp, stamina, exhausted)
+ chapter_banner.visible = active
+ var chapter_goal := "Защити табун" if phase == Phase.FIGHT and chapter_number == 1 else str(stage.get("hook", "Следуй по тропе"))
+ chapter_banner.set_objective(chapter_number, chapter_goal)
  lesson_hint.visible=lesson_open and active and not paused
  if lesson_hint.visible:
   var target:Vector2=action_buttons[lesson_target].get_global_rect().get_center()
@@ -1378,7 +1388,8 @@ func _draw_hero(p: Vector2) -> void:
  if grounded:
   _shadow(p,31)
  var clip := "idle"
- var step := int(clock*5)%6
+ # The idle pose is held. Movement always advances through the six drawn frames.
+ var step := 0
  if is_instance_valid(exploration) and exploration.bounce>0:
   clip="hurt"
   step=clampi(int((0.85-exploration.bounce)*7),0,5)
