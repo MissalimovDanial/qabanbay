@@ -26,11 +26,18 @@ const LABELS := {"rock":"КАМЕНЬ", "gap":"ПРОПАСТЬ", "platform":"П
 
 var _art: RefCounted
 var _actor_banks: Dictionary = {}
+var _preview_view := Transform2D.IDENTITY
 
 func _ready() -> void:
+ set_process(Engine.is_editor_hint())
  if Engine.is_editor_hint():
   texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
   refresh_preview()
+
+func _process(_delta:float) -> void:
+ if preview_visible and get_global_transform_with_canvas()!=_preview_view:
+  _preview_view=get_global_transform_with_canvas()
+  queue_redraw()
 
 func refresh_preview() -> void:
  if Engine.is_editor_hint() and is_inside_tree():
@@ -64,7 +71,6 @@ func data() -> Dictionary:
  result["supplies"] = []
  result["scenic_lakes"] = []
  var items := _items()
- var platforms := items.filter(func(item): return item.kind == "platform")
  for item in items:
   var p := _item_position(item)
   var size: Vector2 = item.dimensions
@@ -89,8 +95,6 @@ func data() -> Dictionary:
    "guard","camp":
     result.guards.append(p.x)
     result.guard_specs.append({"at":p.x,"count":item.enemy_count,"camp":item.kind=="camp","floor":p.y,"archer_first":item.archer_first})
-    if item.kind=="camp" and chapter_number==1:
-     result.decor.append({"name":"yurt","at":p+Vector2(230,0),"size":Vector2(290,214),"clearance":110})
    "checkpoint":
     result.checkpoints.append(p.x)
    "spikes":
@@ -99,12 +103,6 @@ func data() -> Dictionary:
     result.charms.append(p)
    "supply":
     result.supplies.append(p)
-    if item.ground_trial:
-     result["wind_trial"] = {"target":p,"ground_start":p-Vector2(2100,0)}
-    elif not item.trial_platform.is_empty():
-     var approach := platforms.find(item.get_node_or_null(item.trial_platform))
-     if approach >= 0:
-      result["wind_trial"] = {"target": p, "approach": approach}
    "decor":
     result.decor.append({"name":item.prop_name,"at":p,"size":size,"clearance":item.clearance,"platform":item.platform_index,"offset":item.platform_offset})
    "hero_spawn":
@@ -121,18 +119,18 @@ func _draw() -> void:
  if _art == null:
   _art = Art.new()
  var layout := data()
+ layout.ravines=preload("res://scripts/landform.gd").covered_trail(layout.ravines,layout.doors)
  var home_spans := preload("res://scripts/landform.gd").yurt_clearance(layout.decor,layout.doors)
- _art.background(self,0,Vector2(world_length,720),chapter_number)
+ _art.background(self,0,Vector2(world_length,720),chapter_number,world_length)
  _art.lakeside(self,layout.scenic_lakes,0,0)
- _art.ground(self,0,world_length,FLOOR_Y,layout.gaps,layout.ravines)
+ _art.settlement(self,0,layout)
+ _art.ground(self,0,world_length,FLOOR_Y,layout.gaps,layout.ravines,layout.doors)
  for lake in layout.lakes:
   draw_rect(Rect2(lake.x,FLOOR_Y+14,lake.y-lake.x,210),Color("287b9d"))
- for entrance in layout.doors:
-  if entrance.kind=="secret":_art.cave_mouth(self,entrance.at)
-  else:_art.prop(self,"yurt",entrance.at,Vector2(420,295))
  for x in layout.checkpoints:
-  draw_arc(Vector2(x,FLOOR_Y-7),15,PI,TAU,20,Color("df7960"),4)
+  _art.cairn(self,Vector2(x,preload("res://scripts/landform.gd").surface(x,layout.ravines,FLOOR_Y)),false,0)
  for decor in layout.decor:
+  if decor.name=="yurt": continue
   var at:Vector2=decor.at
   if decor.name in ["rock","tree","dead_tree"] and not preload("res://scripts/landform.gd").clear_of_yurts(at.x,decor.size.x*0.5,home_spans):
    continue
@@ -166,7 +164,7 @@ func _draw() -> void:
  if chapter_number == 1:
   _art.prop(self,"practice_dummy",Vector2(1410,FLOOR_Y),Vector2(105,145))
   for i in range(3):
-   _draw_actor("horse",0,Vector2(arena_start+780+i*175,FLOOR_Y),1)
+   _draw_actor("horse",0,Vector2(layout.boss_spawn.x+465+[0,238,491][i],FLOOR_Y),1)
  if show_guides:
   _draw_guides()
 

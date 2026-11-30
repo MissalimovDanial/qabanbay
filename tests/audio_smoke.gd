@@ -16,11 +16,11 @@ func run() -> void:
   previous = audio.sounds.step.data
  audio.set_chapter(2)
  assert(audio.chapter == 2 and audio.sounds.has("heal"))
- assert(audio.CUES.size()==21,"Twenty-one named action and atmosphere cues")
+ assert(audio.CUES.size()==22,"Twenty-two named action and atmosphere cues")
  for cue in ["bird","water","gate","break","tutorial","platform","hoof","bow"]:
   assert(audio.sounds.has(cue),"Atmosphere cue registered: "+cue)
  assert(audio.sounds.bird.data!=audio.sounds.water.data,"Bird and stream have distinct waveforms")
  assert(audio.sounds.gate.data!=audio.sounds.platform.data,"Gate strain and plank creak differ")
- print("Audio: five distinct chapter banks, 21 cues each, PCM checks passed")
+ print("Audio: five distinct chapter banks, 22 cues each, PCM checks passed")
  audio.queue_free()
  quit()

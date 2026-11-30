@@ -13,7 +13,7 @@ func _initialize() -> void:
  call_deferred("run")
 
 func run() -> void:
- check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/campaign_map.tscn", "F5 starts the campaign map")
+ check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/main_menu.tscn", "F5 starts the title menu")
  for i in range(SCENES.size()):
   var game = load("res://scenes/%s.tscn" % SCENES[i]).instantiate()
   root.add_child(game)
@@ -37,10 +37,11 @@ func run() -> void:
   check(game.attack_count==2,"New normal strike starts at the end of the animation")
   for f in range(19):
    game._tick(1.0/60)
+  game.super_charge_hits=game.SUPER_REQUIRED_HITS
   game._attack(true)
   game._refresh_ui()
   if i!=2:
-   check(game.super_timer>3.9 and game.empowered,"Power strike starts its own recharge")
+   check(game.super_timer>0 and game.empowered and game.super_charge_hits==0,"Power strike consumes the earned charge")
    check(game.action_buttons.attack.charge_ratio==1.0,"Regular attack is available during power recovery")
   # A press and release between physics ticks must survive in the attack queue.
   for f in range(20):

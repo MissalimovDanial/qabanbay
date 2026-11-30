@@ -10,7 +10,16 @@ const PROFILES := [
  {"pitch": 1.08, "grit": 0.48, "body": 106.0},
  {"pitch": 0.82, "grit": 0.88, "body": 195.0}
 ]
-var enabled := true
+var enabled := true:
+ set(value):
+  enabled = value
+  if music:
+   music.stream_paused = not value
+  if not value:
+   for player in players:
+    player.stop()
+var music: AudioStreamPlayer
+var hoof_index := 0
 var chapter := 1
 var players: Array[AudioStreamPlayer] = []
 var sounds: Dictionary = {}
@@ -25,6 +34,16 @@ func _ready() -> void:
   players.append(player)
  set_chapter(chapter)
 
+func _exit_tree()->void:
+ if is_instance_valid(music):
+  music.stream_paused=false
+  music.stop()
+  music.stream=null
+ for player in players:
+  if is_instance_valid(player):
+   player.stop()
+   player.stream=null
+
 func set_chapter(number: int) -> void:
  chapter = clampi(number, 1, 5)
  if not _profile_cache.has(chapter):
@@ -36,6 +55,20 @@ func set_chapter(number: int) -> void:
   bank["step_alt"] = load(path) if ResourceLoader.exists(path) else _make_sound("step", true)
   _profile_cache[chapter] = bank
  sounds = _profile_cache[chapter]
+
+func start_score() -> void:
+ if music:
+  return
+ music = AudioStreamPlayer.new()
+ add_child(music)
+ music.volume_db = -18
+ var track := load("res://art/audio/trail/chapter-%d.wav" % chapter) as AudioStreamWAV
+ if track:
+  track.loop_mode = AudioStreamWAV.LOOP_FORWARD
+  track.loop_end = track.data.size() / 2
+  music.stream = track
+  music.play()
+  music.stream_paused = not enabled
 
 func play(name: String) -> void:
  if not enabled or not sounds.has(name):
@@ -58,6 +91,11 @@ func play(name: String) -> void:
  if target == null:
   return
  target.stream = sounds[cue]
+ if name == "horse":
+  target.stream = preload("res://art/audio/trail/horse-call.wav")
+ elif name == "hoof":
+  hoof_index = 1 - hoof_index
+  target.stream = [preload("res://art/audio/trail/hooves-0.wav"),preload("res://art/audio/trail/hooves-1.wav")][hoof_index]
  target.pitch_scale = 0.98 if cue == "step_alt" else 1.0
  target.volume_db = -27 if name == "bird" else -25 if name == "water" else -24 if name == "platform" else -20 if name in ["step", "tutorial"] else -17 if name in ["land", "jump"] else -15 if name in ["gate", "break"] else -13
  target.play()

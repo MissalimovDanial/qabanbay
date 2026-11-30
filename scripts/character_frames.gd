@@ -1,4 +1,5 @@
 extends RefCounted
+const Cast=preload("res://scripts/cast_motion.gd")
 ## Whole-body animation banks. Source sheets stay untouched; runtime connected
 ## components recover poses whose weapons extend beyond the nominal grid cells.
 const FILES := {
@@ -260,14 +261,53 @@ const CLIPS := {
  "horse":{"idle":[0,4],"gallop":[8,8]}
 }
 
-func pose(node: CanvasItem,kind: String,clip: String,step: int,p: Vector2,dir: float=1.0,tint:=Color.WHITE,rotation:float=0.0,size_factor:=1.0) -> void:
- if kind=="hero":kind=hero_bank(hero_age)
+static func action_step(remaining: float, duration: float) -> float:
+ return clampf((1.0 - remaining / duration) * 6.0, 0.0, 5.999)
+
+# All secondary movement pivots at the soles, including during a held key pose.
+static func pose_angle(clip: String, step: float) -> float:
+ var phase := fposmod(step, 6.0) / 6.0
+ match clip:
+  "run","gallop": return 0.016 * sin(TAU * phase)
+  "windup": return -0.046 * smoothstep(0.0, 1.0, phase)
+  "attack","super": return -0.046 * (1.0 - smoothstep(0.0, 0.24, phase)) + 0.082 * sin(PI * smoothstep(0.08, 1.0, phase))
+  "hurt": return -0.052 * sin(PI * phase)
+ return 0.0
+
+func pose(node: CanvasItem,kind: String,clip: String,step: float,p: Vector2,dir: float=1.0,tint:=Color.WHITE,rotation:float=0.0,size_factor:=1.0) -> void:
+ # These poses already include shoulder, hip and head motion. Rotating the
+ # complete sprite a second time swings the head around the character's toes.
+ var angle:=rotation
+ if kind=="hero":
+  var pose_step:=lerpf(4.0,5.9,step/6.0) if clip=="land" else step
+  Cast.paint(node,Cast.hero_name(hero_age),Cast.HERO_ROWS[clip],pose_step,p,dir,Cast.HERO_SCALE[hero_age-1]*size_factor,tint,angle)
+  return
+ if kind=="elder":
+  Cast.paint(node,"elder",Cast.ELDER_ROWS[clip],step,p,dir,0.80*size_factor,tint,angle)
+  return
+ if kind=="boar":
+  var pose_step:=minf(step,1.4) if clip=="hurt" else clampf(3.5-step*.6,0,4) if clip=="recover" else step
+  Cast.paint(node,"boar",Cast.BOAR_ROWS[clip],pose_step,p,dir,1.21*size_factor,tint,angle)
+  return
+ if kind=="horse":
+  Cast.paint(node,"herd",1 if clip=="gallop" else 0,step,p,dir,1.20*size_factor,tint,angle)
+  return
+ if kind=="enemy":
+  var row:int={"idle":0,"run":1,"windup":2,"attack":3,"hurt":0,"down":0,"recover":0}.get(clip,0)
+  Cast.paint(node,"infantry",row,step,p,dir,0.91*size_factor,tint,angle)
+  return
  if not action_banks.has(kind):
   action_banks[kind]=load("res://art/animation/actions/"+kind+".res")
  var actions: SpriteFrames=action_banks[kind]
  if not actions:
   return
- var tex:=actions.get_frame_texture(clip,posmod(step,6))
- node.draw_set_transform(p.round(),rotation,Vector2(dir*size_factor,size_factor))
+ var tex:=actions.get_frame_texture(clip,posmod(floori(step),6))
+ var compression := 1.0
+ if clip == "land":
+  compression -= 0.042 * sin(PI * step / 6.0)
+ elif clip in ["run","gallop"]:
+  compression -= 0.013 * (1.0 - cos(TAU * step / 3.0))
+ node.draw_set_transform(p.round(),rotation+dir*pose_angle(clip,step),Vector2(dir*size_factor,size_factor*compression))
  node.draw_texture(tex,Vector2(-195,-185),tint)
  node.draw_set_transform(Vector2.ZERO)
+

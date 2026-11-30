@@ -1,71 +1,71 @@
 extends Control
 
-const GOLD := Color("#d7b374")
-const INK := Color("#102b34")
-const BOLT := [Vector2(12,0),Vector2(26,0),Vector2(18,11),Vector2(26,11),Vector2(7,32),Vector2(12,18),Vector2(3,18)]
-
-var portrait: Texture2D
-var portrait_region: Rect2
-var heart: Texture2D
-var empty_heart: Texture2D
+const IVORY := Color("f4ebcf")
+const BRONZE := Color("c5a76b")
+const INK := Color("141a20ec")
+var face: Texture2D
+var age := 1
+var mirrored := false
+var fighter := ""
 var health := 6
-var stamina_percent := 100
-var exhausted := false
-var chapter_age := 1
+var maximum := 6
+var trail := 1.0
+var last_ratio := 1.0
 
-func configure(frames: SpriteFrames, age: int, full_heart: Texture2D, lost_heart: Texture2D) -> void:
- chapter_age = age
- portrait = frames.get_frame_texture("idle", 0)
- if age == 1:
-  portrait_region = Rect2(166, 63, 63, 63)
- elif age <= 3:
-  portrait_region = Rect2(156, 24, 65, 65)
- else:
-  portrait_region = Rect2(154, 18, 82, 82)
- heart = full_heart
- empty_heart = lost_heart
-
-func update_status(new_health: int, new_stamina: float, is_exhausted: bool) -> void:
- var percent := clampi(roundi(new_stamina), 0, 100)
- if health == new_health and stamina_percent == percent and exhausted == is_exhausted:
-  return
- health = new_health
- stamina_percent = percent
- exhausted = is_exhausted
+func setup(chapter: int, enemy := false) -> void:
+ age = chapter
+ mirrored = enemy
+ fighter = ("КАБАН" if age == 1 else "АРСЛАН") if enemy else ("ЕРАСЫЛ" if age == 1 else "КАБАНБАЙ")
+ if not enemy:
+  face = load("res://art/animation/batyr-portraits.png")
+ texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+ mouse_filter = Control.MOUSE_FILTER_IGNORE
  queue_redraw()
 
-func _draw() -> void:
- if portrait == null:
-  return
- # All values are aligned to the pixel grid, so this HUD stays sharp on phones.
- draw_rect(Rect2(3, 5, 315, 103), Color(0.03, 0.05, 0.06, 0.42))
- draw_rect(Rect2(0, 0, 315, 103), INK)
- draw_rect(Rect2(0, 0, 315, 103), GOLD, false, 2)
- draw_rect(Rect2(8, 8, 78, 78), Color("#31585b"))
- draw_texture_rect_region(portrait, Rect2(10, 10, 74, 74), portrait_region)
- draw_rect(Rect2(8, 8, 78, 78), GOLD, false, 1)
- _ornament(Vector2(92, 13), 1.0)
- _ornament(Vector2(300, 13), -1.0)
- var hero_name := "ЕРАСЫЛ" if chapter_age == 1 else "КАБАНБАЙ"
- var rank := "ЮНЫЙ ВОИН" if chapter_age == 1 else "БАТЫР" if chapter_age <= 3 else "ОПЫТНЫЙ БАТЫР"
- draw_string(ThemeDB.fallback_font, Vector2(97, 23), hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff0cb"))
- draw_string(ThemeDB.fallback_font, Vector2(97, 37), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("a6d7cb"))
- draw_line(Vector2(94, 42), Vector2(304, 42), Color("628384"), 1)
- for index in range(6):
-  var icon := heart if index < health else empty_heart
-  draw_texture_rect(icon, Rect2(97 + index * 34, 49, 27, 25), false)
- for index in range(5):
-  var fill := clampf((stamina_percent - index * 20) / 20.0, 0.0, 1.0)
-  var origin := Vector2(98 + index * 39, 77)
-  var points := PackedVector2Array()
-  for point in BOLT:
-   points.append(origin + point)
-  draw_colored_polygon(points, Color("#183742").lerp(Color("#68ccff"), fill))
-  points.append(points[0])
-  draw_polyline(points, Color("#427184").lerp(Color("#b4e9ff"), fill), 1.5)
+func update_status(value: int, limit: int) -> void:
+ if value==health and limit==maximum: return
+ health=value
+ maximum=maxi(limit,1)
+ last_ratio=clampf(float(health)/maximum,0.0,1.0)
+ trail=maxf(trail,last_ratio)
+ queue_redraw()
 
-func _ornament(at: Vector2, direction: float) -> void:
- var ink := Color("d7b374")
- draw_line(at, at + Vector2(10 * direction, 0), ink, 1)
- draw_line(at + Vector2(5 * direction, -4), at + Vector2(9 * direction, 0), ink, 1)
- draw_line(at + Vector2(5 * direction, 4), at + Vector2(9 * direction, 0), ink, 1)
+func _process(delta: float) -> void:
+ if trail>last_ratio:
+  trail=move_toward(trail,last_ratio,delta*0.6)
+  queue_redraw()
+
+func _draw() -> void:
+ var start := 61.0 if not mirrored else 6.0
+ var length := size.x-71.0
+ var bar := Vector2(start,16)
+ var end := bar+Vector2(length,0)
+ draw_rect(Rect2(bar+Vector2(0,2),Vector2(length,13)),INK)
+ draw_line(bar,end,BRONZE,2)
+ draw_line(bar+Vector2(0,14),end+Vector2(0,14),Color("937d58"),1)
+ for pair in [[trail,Color("a64b3f")],[last_ratio,IVORY]]:
+  var width: float = floorf((length-4)*float(pair[0]))
+  var x := end.x-2-width if mirrored else start+2
+  if width>0:
+   draw_rect(Rect2(x,19,width,8),pair[1])
+ for i in range(1,7):
+  var x:=roundf(start+length*i/7.0)
+  draw_line(Vector2(x,19),Vector2(x,27),Color("534c4480"),1)
+ var fin:=bar if mirrored else end
+ var side:=1 if mirrored else -1
+ draw_colored_polygon(PackedVector2Array([fin+Vector2(side*22,15),fin+Vector2(0,15),fin+Vector2(side*6,21),fin+Vector2(side*25,21)]),BRONZE)
+ var align:=HORIZONTAL_ALIGNMENT_RIGHT if mirrored else HORIZONTAL_ALIGNMENT_LEFT
+ draw_string(ThemeDB.fallback_font,Vector2(start,53)+Vector2(1,2),fighter,align,length,19,Color("12171b"))
+ draw_string(ThemeDB.fallback_font,Vector2(start,53),fighter,align,length,19,IVORY)
+ if not mirrored and face:
+  var cell:=face.get_width()/3.0
+  var i:=0 if age==1 else 1 if age<=3 else 2
+  draw_rect(Rect2(0,4,55,55),INK)
+  draw_texture_rect_region(face,Rect2(2,6,51,51),Rect2(i*cell,0,cell,face.get_height()))
+  draw_rect(Rect2(0,4,55,55),BRONZE,false,2)
+ elif mirrored:
+  var p:=Vector2(size.x-32,25)
+  draw_colored_polygon(PackedVector2Array([p-Vector2(0,17),p+Vector2(17,0),p+Vector2(0,17),p-Vector2(17,0)]),INK)
+  draw_polyline(PackedVector2Array([p-Vector2(0,15),p+Vector2(15,0),p+Vector2(0,15),p-Vector2(15,0),p-Vector2(0,15)]),BRONZE,2)
+  draw_polyline(PackedVector2Array([p+Vector2(-7,-5),p+Vector2(0,7),p+Vector2(7,-5)]),IVORY,3)
+

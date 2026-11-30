@@ -32,10 +32,9 @@ func run()->void:
  g.hero=Vector2(2400,550)
  for i in range(60):g._tick(1.0/60.0)
  assert(g.route_platforms==anchored,"Crossings stay attached to their foundations")
- g.super_hits=g.SUPER_HITS_REQUIRED-1
- g._register_hit()
+ g.super_charge_hits=g.SUPER_REQUIRED_HITS
  g._attack(true)
- assert(g.super_timer>0 and g.super_hits==0,"Eleven hits enable the visible super strike")
+ assert(g.super_timer>0 and g.super_charge_hits==0,"Grounded super strike consumes hit charge")
  g.free()
  g=load("res://scenes/level_four.tscn").instantiate()
  root.add_child(g)

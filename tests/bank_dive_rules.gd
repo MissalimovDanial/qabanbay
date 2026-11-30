@@ -23,14 +23,14 @@ func run()->void:
  g.vertical_speed=-500
  g.attack_timer=0
  g._attack()
- assert(g.air_kick and g.vertical_speed>=2200,"Air attack immediately dives down")
- for i in range(8):
+ assert(not g.air_kick and g.attack_timer==0 and g.vertical_speed==-500,"An airborne strike cannot change the jump trajectory")
+ for i in range(90):
   g._move_hero(1.0/60,0)
   assert(g.hero.y<=g._floor_at(g.hero.x)+0.1)
- assert(g.grounded,"Fast dive lands within a fraction of a second")
+ assert(g.grounded,"The jump lands naturally")
  g._refresh_npc()
  assert(not g.npc_bubble.visible,"Elder never has a text bubble")
- print("Both banks of every dry ravine, fast swept dive landing and silent elder passed")
+ print("Dry ravine banks, uninterrupted jump, landing and silent elder passed")
  g.free()
  quit()
 

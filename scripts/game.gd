@@ -9,8 +9,6 @@ var yurt_spans: Array[Vector2] = []
 var route_charms: Array = []
 var route_supplies: Array = []
 var collected_supplies: Dictionary = {}
-const WindTrial = preload("res://scripts/wind_trial.gd")
-var wind_trial := WindTrial.new()
 var boss_max_hp := 5
 var heal_timer := 0.0
 var footstep_timer := 0.0
@@ -28,51 +26,68 @@ var npc_passed := false
 var npc_bubble: PanelContainer
 var npc_text: Label
 var attack_count := 0
+## Super attack is earned by confirmed normal hits, not by elapsed time.
+var super_charge_hits := 0
+const SUPER_REQUIRED_HITS := 11
 var training_stage := 0
 var lesson_open := false
 var lesson_target := "right"
 var lesson_arrow: Line2D
 var lesson_hint:Label
 var run_distance := 0.0
+@export var herd_tracks := PackedFloat32Array([2770, 5451, 10473, 14088])
+const HERD_CLUES := ["У камышей свежие следы. Табун прошёл вдоль берега.", "Следы сбились в кучу. Кто-то спугнул лошадей.", "Рядом с копытами видны следы кабана.", "Слышно ржание. Табун уже близко!"]
+var found_tracks := {}
 
 const Art = preload("res://scripts/level_art.gd")
 const Sound = preload("res://scripts/audio.gd")
 const AttackButton = preload("res://scripts/ui/attack_button.gd")
 const ChapterPresentation = preload("res://scripts/chapter_presentation.gd")
-const MAX_HP := 6
+const MAX_HP := 7
 const FLOOR_Y := 550.0
 var WORLD_END := 72000.0
 var ARENA_START := 70000.0
 const SPEED := 185.0
 const RUN_SPEED := 265.0
-const MAX_STAMINA := 100.0
-const STAMINA_SEGMENT := MAX_STAMINA / 5.0
-const STAMINA_DRAIN := STAMINA_SEGMENT / 5.0
-const STAMINA_RECOVERY := STAMINA_SEGMENT / 3.0
-const STAMINA_RESUME := STAMINA_SEGMENT
-var stamina := MAX_STAMINA
-var exhausted := false
 var stride_moving := false
 var camera_y := 0.0
-var super_hits := 0
-const SUPER_HITS_REQUIRED := 11
+var drink_time := 0.0
+var drink_heal := 0
+var super_delay := 0.0
+var elder_intro := 0.0
 var horse_event := -1.0
 var horse_fled := false
+var herd_contact_at := -1.0
+var charge_speed := 0.0
+const HERD_OFFSETS := [0.0,238.0,491.0]
+const HERD_LEAD := 465.0
+const HERD_CONTACT := 153.0
 var victory_timer := -1.0
 var victory_line := ""
+const SPEAR_SET := 0.38
+const SPEAR_CONTACT := 0.68
+const SPEAR_RELEASE := 0.88
+var finish_start_x := 0.0
+var finish_contact_x := 0.0
 var route_depths: Array = []
 var checkpoint_x := 180.0
 var checkpoint_y := 550.0
 var exploration:Node2D
 const GRAVITY := 1700.0
+const FOOT_JUMP := 535.0
+const HORSE_JUMP := 590.0
+const CAVE_JUMP := 510.0
+const MELEE_WINDUP := 0.31
+const BOW_WINDUP := 0.42
+const REENGAGE_FACTOR := 50.0
 const BOAR_MAX_HP := 5
 const SAVE_PATH := Chapters.SAVE_PATH
 enum Phase { TITLE, INTRO, EXPLORE, ENCOUNTER, FIGHT, OUTRO, WON, LOST, CINEMATIC }
 
 const INTRO := [
- ["Зайсан · начало XVIII века", "Ерасыл колет дрова у юрты. С пастбища к нему бежит пастух."],
- ["Пастух", "Ерасыл! Кабан напал на табун у реки. Лошади в опасности! Помоги нам!"],
- ["Ерасыл", "Уведите людей в аул. Я возьму копьё и найду табун."]
+ ["Зайсан · начало XVIII века", "Утро на берегу Зайсана. Ерасыл складывает у юрты последние поленья, когда со стороны пастбища доносится крик."],
+ ["Пастух", "Ерасыл, к табуну вышел кабан! Лошади жмутся к воде. Один я их не уведу."],
+ ["Ерасыл", "Отведи людей в аул. Я пойду по следам и выведу лошадей на тропу."]
 ]
 const OUTRO := [
  ["Табун спасён", "Опасность миновала. Лошади возвращаются к пастуху, а Ерасыл опускает копьё."],
@@ -90,6 +105,7 @@ var facing := 1.0
 var hp := MAX_HP
 var boar := Vector2(4680, FLOOR_Y)
 var boar_hp := BOAR_MAX_HP
+var boar_stride:=0.0
 var boar_state := "approach"
 var boar_timer := 0.0
 var charge_direction := -1.0
@@ -120,6 +136,7 @@ var keys: Dictionary = {}
 var previous: Dictionary = {}
 var dialog_index := 0
 var collected: Dictionary = {}
+var defeated_enemies: Dictionary = {}
 var herbs := [false, false]
 var dive_previous_y:=0.0
 var elder_started_at:=-1.0
@@ -143,6 +160,11 @@ var death_at:=-1.0
 var audio: Node
 var ui: CanvasLayer
 var hud: Label
+var stick := preload("res://scripts/ui/trail_stick.gd").new()
+var rival_hud: Control
+var fight_call: Label
+var countdown := 0.0
+var lens := 1.0
 var player_hud: Control
 var chapter_banner: Control
 var loot_label: Label
@@ -172,7 +194,7 @@ func _ready() -> void:
   stage.merge(layout.data(), true)
  WORLD_END = float(stage.get("world_end",WORLD_END))
  ARENA_START = float(stage.get("arena_start",ARENA_START))
- route_depths = stage.get("ravines",[])
+ route_depths = Land.covered_trail(stage.get("ravines",[]),stage.get("doors",[]))
  route_rocks = stage.get("rocks", ROCKS).duplicate()
  yurt_spans = Land.yurt_clearance(stage.get("decor",[]),stage.get("doors",[]))
  route_platforms = stage.platforms.duplicate()
@@ -182,15 +204,12 @@ func _ready() -> void:
   route_charms = [Vector2(550,495), Vector2(850,380), Vector2(1650,495), Vector2(2300,380), Vector2(2850,380), Vector2(3650,495)]
  route_charms = stage.get("charms", route_charms).duplicate()
  route_supplies = stage.get("supplies", [])
- wind_trial.configure(stage.get("wind_trial", {}))
  for i in range(route_charms.size()):
   route_charms[i] = preload("res://scripts/landform.gd").collectible_position(route_charms[i], route_platforms, route_depths)
- for name in ["yurt","dead_tree","grass_tuft","rock","heart","empty_heart","practice_dummy","secret_door","golden_man","kumys"]:
+ for name in ["yurt","grass_tuft","rock","heart","empty_heart","practice_dummy","secret_door","kumys"]:
   art._asset(name)
- art._asset("willow")
- var hero_bank := CharacterFrames.hero_bank(chapter_number)
- for kind in [hero_bank,"elder","boar","horse"]:
-  if not character_frames.action_banks.has(kind):character_frames.action_banks[kind]=load("res://art/animation/actions/"+kind+".res")
+ CharacterFrames.Cast.sheet(CharacterFrames.Cast.hero_name(chapter_number))
+ CharacterFrames.Cast.sheet("elder")
  art.landscape_chapter=chapter_number
  art._surface_strip(null,0,WORLD_END,FLOOR_Y,route_depths)
  boss_max_hp = stage.hp
@@ -213,6 +232,9 @@ func _ready() -> void:
  exploration.setup(self)
  overlay.add_child(exploration)
  _title()
+
+func _exit_tree()->void:
+ CharacterFrames.Cast.sheets.clear()
 
 func _chapter_unlocked() -> bool:
  return true
@@ -252,7 +274,6 @@ func _title() -> void:
  panel.hide()
  chapter_screen.configure(chapter_number, stage, completed, _time(best_time))
  chapter_screen.show()
- chapter_screen.map_button.visible=ResourceLoader.exists("res://scenes/campaign_map.tscn")
  _refresh_ui()
 
 func _label(size: int, color := Color("f4e6bf")) -> Label:
@@ -298,11 +319,28 @@ func _build_ui() -> void:
  player_hud = preload("res://scripts/ui/player_hud.gd").new()
  player_hud.name = "PlayerHUD"
  player_hud.position = Vector2(18, 16)
- player_hud.size = Vector2(315, 103)
+ player_hud.size = Vector2(415, 64)
  player_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
  root.add_child(player_hud)
- var hero_bank := CharacterFrames.hero_bank(chapter_number)
- player_hud.configure(character_frames.action_banks[hero_bank], chapter_number, art.icon("heart"), art.icon("empty_heart"))
+ player_hud.setup(chapter_number)
+ rival_hud=preload("res://scripts/ui/player_hud.gd").new()
+ root.add_child(rival_hud)
+ rival_hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+ rival_hud.offset_left=-433
+ rival_hud.offset_right=-18
+ rival_hud.offset_top=16
+ rival_hud.offset_bottom=80
+ rival_hud.setup(chapter_number,true)
+ fight_call=_label(62,Color("fff0c0"))
+ root.add_child(fight_call)
+ fight_call.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+ fight_call.offset_left=-310
+ fight_call.offset_right=310
+ fight_call.offset_top=-120
+ fight_call.offset_bottom=-32
+ fight_call.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ fight_call.add_theme_constant_override("outline_size",6)
+ fight_call.add_theme_color_override("font_outline_color",Color("30252b"))
  chapter_banner = preload("res://scripts/ui/chapter_banner.gd").new()
  chapter_banner.name = "ChapterBanner"
  chapter_banner.position = Vector2(475, 18)
@@ -313,7 +351,7 @@ func _build_ui() -> void:
  hud.position = Vector2(25, 18)
  root.add_child(hud)
  loot_label = _label(22)
- loot_label.position = Vector2(350, 18)
+ loot_label.position = Vector2(79, 75)
  root.add_child(loot_label)
  objective = _label(23)
  objective.position = Vector2(25, 58)
@@ -345,12 +383,16 @@ func _build_ui() -> void:
  controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
  root.add_child(controls)
- _add_action("left", Vector2(30, -115), false)
- _add_action("right", Vector2(144, -115), false)
- _add_action("power", Vector2(-476, -115), true)
- _add_action("jump", Vector2(-368, -115), true)
- _add_action("run", Vector2(-250, -115), true)
- _add_action("attack", Vector2(-132, -115), true)
+ controls.add_child(stick)
+ stick.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+ stick.offset_left=23
+ stick.offset_right=178
+ stick.offset_top=-177
+ stick.offset_bottom=-22
+ stick.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ _add_action("power", Vector2(-231,-200),true)
+ _add_action("jump", Vector2(-240,-100),true)
+ _add_action("attack", Vector2(-123,-132),true)
  panel = PanelContainer.new()
  panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
  panel.position = Vector2(-380, -265)
@@ -407,7 +449,6 @@ func _build_ui() -> void:
  root.add_child(chapter_screen)
  root.move_child(sound_button, root.get_child_count() - 1)
  chapter_screen.start_requested.connect(_advance)
- chapter_screen.map_requested.connect(_open_campaign_map)
 
 func _add_action(action: String, offset: Vector2, right_side: bool) -> void:
  var button: Button = AttackButton.new()
@@ -444,10 +485,13 @@ func _show_panel(title: String, text: String, action: String) -> void:
  body.text = _story_markup(text)
  primary.text = action
  panel.show()
- secondary.visible = phase in [Phase.INTRO, Phase.WON, Phase.LOST] or paused
+ secondary.visible = phase in [Phase.WON, Phase.LOST] or paused
  secondary.text = "Карта пути" if phase in [Phase.WON,Phase.LOST] or paused else "Пропустить вступление"
 
 func _advance() -> void:
+ if paused:
+  _toggle_pause()
+  return
  if lesson_open:
   lesson_open = false
   lesson_arrow.hide()
@@ -455,9 +499,7 @@ func _advance() -> void:
   _clear_input()
   _refresh_ui()
   return
- if paused:
-  _toggle_pause()
- elif phase == Phase.TITLE:
+ if phase == Phase.TITLE:
   _restart(false)
   phase = Phase.INTRO
   dialog_index = 0
@@ -512,16 +554,21 @@ func _retry() -> void:
   elapsed = kept_elapsed
 
 func _show_dialog(lines: Array) -> void:
- _show_panel(lines[dialog_index][0], lines[dialog_index][1], "В путь" if phase == Phase.INTRO and dialog_index == 2 else "Далее")
+ _show_panel(lines[dialog_index][0], lines[dialog_index][1], "Продолжить" if phase == Phase.INTRO else "Далее")
 
 func _restart(at_encounter: bool) -> void:
- wind_trial.reset(at_encounter)
- _reset_stamina()
+ audio.start_score()
+ _reset_stride()
+ countdown=0.0
+ lens=1.0
+ scale=Vector2.ONE
+ position=Vector2.ZERO
  death_at=-1.0
  victory_timer=-1.0
  horse_event=-1.0
  horse_fled=false
- super_hits=0
+ herd_contact_at=-1.0
+ charge_speed=0.0
  position.y=0
  camera_y=0
  chapter_screen.hide()
@@ -547,7 +594,11 @@ func _restart(at_encounter: bool) -> void:
  facing = 1
  attack_timer = 0
  air_kick=false
- elder_started_at=-1.0
+ elder_started_at=0.0
+ elder_intro=1.35 if not at_encounter else 0.0
+ drink_time=0.0
+ super_delay=0.0
+ super_charge_hits=0
  super_timer = 0
  empowered = false
  super_used = false
@@ -557,6 +608,8 @@ func _restart(at_encounter: bool) -> void:
  shake = 0
  hit_flash = 0
  if not at_encounter:
+  defeated_enemies.clear()
+  found_tracks.clear()
   npc_passed = false
   training_stage = 0
   run_distance = 0
@@ -588,6 +641,7 @@ func _restart(at_encounter: bool) -> void:
  _refresh_ui()
 
 func _clear_input() -> void:
+ stick.release()
  touch_actions.clear()
  screen_touches.clear()
  keys.clear()
@@ -595,14 +649,14 @@ func _clear_input() -> void:
  attack_buffer = 0.0
 
 func _toggle_pause() -> void:
- if lesson_open:
-  return
+ if lesson_open: return
  if phase not in [Phase.EXPLORE, Phase.FIGHT]:
   return
  paused = not paused
  _clear_input()
  if paused:
-  _show_panel("Привал", "Шаг: A / D · Бег: K + направление или стрелки · Суперудар: L\nПрыжок: пробел\nУдар копьём: J / G · Бег: удерживать K\nПауза: Esc · Звук: M\n\nПерепрыгни атаку кабана.\nУдарь сбоку, пока он отдыхает.", "Продолжить")
+  _show_panel("Пауза", "Вернуться к игре или выйти на карту испытаний?", "Продолжить")
+  secondary.text="Выход"
  else:
   panel.hide()
  _refresh_ui()
@@ -618,15 +672,37 @@ func _notification(what: int) -> void:
   _toggle_pause()
 
 func _input(event: InputEvent) -> void:
- if event is InputEventScreenTouch or event is InputEventScreenDrag:
-  screen_touches.erase(event.index)
-  if not (event is InputEventScreenTouch and not event.pressed) and controls.visible:
-   for action in action_buttons:
-    if action_buttons[action].get_global_rect().has_point(event.position):
-     screen_touches[event.index] = action
-     if event is InputEventScreenTouch:
+ if not controls.visible:
+  if event is InputEventScreenTouch and not event.pressed:
+   stick.track(event.index,event.position,false,false)
+   screen_touches.erase(event.index)
+  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+   stick.track(-2,event.position,false,false)
+ if controls.visible:
+  if event is InputEventScreenTouch or event is InputEventScreenDrag:
+   var start:bool=event is InputEventScreenTouch and event.pressed
+   var down:bool=not (event is InputEventScreenTouch and not event.pressed)
+   if stick.track(event.index,event.position,down,start):
+    get_viewport().set_input_as_handled()
+    return
+   if start:
+    for action in action_buttons:
+     var button:Button=action_buttons[action]
+     if button.visible and button.get_global_rect().has_point(event.position):
+      screen_touches[event.index]=action
       _queue_attack(action)
-     break
+      break
+   if screen_touches.has(event.index):
+    if not down: screen_touches.erase(event.index)
+    get_viewport().set_input_as_handled()
+    return
+  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+   if stick.track(-2,event.position,event.pressed,event.pressed):
+    get_viewport().set_input_as_handled()
+    return
+  elif event is InputEventMouseMotion and stick.owner_id==-2:
+   stick.track(-2,event.position,true,false)
+   return
  if event is InputEventKey:
   var code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
   if event.echo:
@@ -644,12 +720,15 @@ func _input(event: InputEvent) -> void:
     _queue_attack("attack")
 
 func _queue_attack(action: String) -> void:
- if action=="attack" and _control_unlocked(action) and not paused and not lesson_open and phase in [Phase.EXPLORE,Phase.FIGHT]:
+ if action=="attack" and (exploration.room_grounded if exploration.inside else grounded) and _control_unlocked(action) and not paused and not lesson_open and phase in [Phase.EXPLORE,Phase.FIGHT]:
   attack_buffer = 0.34
 
 func _held(action: String) -> bool:
  if not _control_unlocked(action):
   return false
+ if action=="left" and stick.displacement.x < -0.18: return true
+ if action=="right" and stick.displacement.x > 0.18: return true
+ if action=="run" and absf(stick.displacement.x) > 0.66: return true
  if screen_touches.values().has(action) or touch_actions.get(action, false):
   return true
  var bindings := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "attack": [KEY_J, KEY_G], "run": [KEY_K], "power": [KEY_L]}
@@ -658,30 +737,20 @@ func _held(action: String) -> bool:
    return true
  return false
 
-func _reset_stamina() -> void:
- stamina = MAX_STAMINA
- exhausted = false
+func _reset_stride() -> void:
  stride_moving = false
  run_clock = 0.0
 
 func _wants_to_sprint(movement: float) -> bool:
- return movement != 0.0 and not exhausted and _held("run") and not air_kick
+ return movement != 0.0 and _held("run") and not air_kick
 
-func _step_stride(delta: float, distance: float, sprinting: bool, on_ground: bool) -> void:
+func _step_stride(_delta: float, distance: float, _sprinting: bool, on_ground: bool) -> void:
  stride_moving = on_ground and distance > 0.1
  if not on_ground:
   return
  if stride_moving:
   var mounted: bool = _is_mounted() and not exploration.inside
   run_clock = fposmod(run_clock + distance / (140.0 if mounted else 114.0), 1.0)
- if sprinting and stride_moving:
-  stamina = maxf(0.0, stamina - STAMINA_DRAIN * delta)
-  if stamina == 0.0:
-   exhausted = true
- else:
-  stamina = minf(MAX_STAMINA, stamina + STAMINA_RECOVERY * delta)
-  if stamina >= STAMINA_RESUME:
-   exhausted = false
 
 func _stride_frame() -> int:
  return floori(run_clock * 6.0)
@@ -690,6 +759,7 @@ func _air_frame(speed: float, takeoff: float) -> int:
  return clampi(floori((speed + takeoff) * 3.0 / takeoff), 0, 5)
 
 func _physics_process(delta: float) -> void:
+ var previous_boar:=boar.x
  if not paused:
   clock += delta
   if phase==Phase.CINEMATIC:
@@ -697,14 +767,28 @@ func _physics_process(delta: float) -> void:
   banner_timer = maxf(0, banner_timer - delta)
   if phase in [Phase.EXPLORE, Phase.FIGHT]:
    _tick(delta)
+  boar_stride=fposmod(boar_stride+absf(boar.x-previous_boar)*6/137.0,6.0)
   _tick_particles(delta)
   shake = move_toward(shake, 0, delta * 35)
   hit_flash = maxf(0, hit_flash - delta)
- var focus_x:float=ARENA_START+320 if chapter_number==1 and phase==Phase.CINEMATIC and victory_timer<0 else hero.x
+ var approach := chapter_number==1 and phase==Phase.CINEMATIC and victory_timer<0
+ var focus_x:float=hero.x
  var target := clampf(focus_x - 430, 0, WORLD_END - 1280)
+ if approach:
+  var herd_focus:float=(boar.x+_herd_start())*0.5
+  var handoff:=smoothstep(0.3,2.0,horse_event-herd_contact_at) if horse_fled else 0.0
+  target=clampf(lerpf(herd_focus,(hero.x+boar.x)*0.5,handoff)-get_viewport_rect().size.x*0.5,0,WORLD_END-1280)
+ var closing_shot:=chapter_number==1 and phase==Phase.CINEMATIC and victory_timer>=0
+ if _boss_present() or closing_shot: target=clampf((hero.x+boar.x)*0.5-get_viewport_rect().size.x*0.5,0,WORLD_END-1280)
  camera_x = lerpf(camera_x, target, minf(1, delta * 5))
  camera_y = move_toward(camera_y,maxf(0,hero.y-FLOOR_Y) if phase in [Phase.EXPLORE,Phase.FIGHT] else 0,delta*300)
- position.y = -camera_y
+ var arena := _boss_present()
+ var desired_zoom := clampf(1000.0 / maxf(1.0,absf(hero.x-boar.x)+180.0),1.0,1.4) if arena else 1.0
+ if closing_shot:desired_zoom=lerpf(1.48,1.22,smoothstep(1.3,2.1,victory_timer))
+ lens=lerpf(lens,desired_zoom,1.0-exp(-delta*4.5))
+ scale=Vector2.ONE*lens
+ var pivot:=get_viewport_rect().size.x*0.5
+ position=Vector2(pivot*(1.0-lens),(FLOOR_Y-120)*(1.0-lens)-camera_y*lens)
  if lesson_open:
   lesson_arrow.position.y=sin(clock*6)*5
  _refresh_ui()
@@ -713,12 +797,34 @@ func _physics_process(delta: float) -> void:
   JavaScriptBridge.eval("window.__qabanbayState=" + JSON.stringify(state), true)
  queue_redraw()
 
+func _boss_present() -> bool:
+ return chapter_number==1 and phase==Phase.FIGHT and boar_hp>0
+
+func _begin_faceoff() -> void:
+ countdown=3.2
+ _clear_input()
+ audio.play("tutorial")
+
+func _counting_in(dt: float) -> bool:
+ if countdown<=0.0: return false
+ var beat:=ceili(countdown/0.8)
+ countdown=maxf(0.0,countdown-dt)
+ if ceili(countdown/0.8)<beat and countdown>0.0: audio.play("charge" if countdown<=0.81 else "tutorial")
+ return true
+
 func _tick(delta: float) -> void:
  if phase not in [Phase.EXPLORE, Phase.FIGHT] or paused:
+  return
+ if _advance_drink(delta): return
+ super_delay=maxf(0,super_delay-delta)
+ if elder_intro>0.0:
+  elder_intro=maxf(0.0,elder_intro-delta)
+  elapsed+=delta
   return
  if is_instance_valid(exploration) and exploration.step(delta):
   return
  _tutorial_step()
+ if lesson_open: return
  elapsed += delta
  if hp < MAX_HP:
   heal_timer += delta
@@ -744,8 +850,8 @@ func _tick(delta: float) -> void:
  if movement != 0 and dodge_timer <= 0:
   facing = signf(movement)
   tutorial.move = true
- if _held("jump") and not previous.get("jump", false) and grounded:
-  vertical_speed = -715 if _is_mounted() else -690
+ if _held("jump") and not previous.get("jump", false) and grounded and attack_timer<=0.0:
+  vertical_speed = -HORSE_JUMP if _is_mounted() else -FOOT_JUMP
   tutorial.jump = true
   audio.play("jump")
  var sprinting := _wants_to_sprint(movement)
@@ -762,19 +868,24 @@ func _tick(delta: float) -> void:
   speed *= 0.55
  var horizontal_speed := movement * speed
  _move_hero(delta, horizontal_speed)
+ if not grounded:
+  attack_timer=0.0
+  attack_buffer=0.0
+  super_timer=0.0
  _step_stride(delta, absf(hero.x - old_x), sprinting, grounded)
  if is_instance_valid(exploration):
-  exploration.after_motion()
-  if exploration.inside or exploration.bounce>0:return
+  exploration.after_motion(old_x)
+  if exploration.inside or exploration.bounce>0 or exploration.collapsing:return
  if phase == Phase.LOST:
   return
  if grounded and absf(hero.x - old_x) > 0.1 and dodge_timer <= 0 and footstep_timer <= 0:
   audio.play("hoof" if _is_mounted() else "step")
-  footstep_timer = (0.14 if sprinting else 0.18) if _is_mounted() else (0.22 if sprinting else 0.30)
+  if _is_mounted() and sprinting:_hoof_dust(hero,facing)
+  footstep_timer = (0.36 if sprinting else 0.47) if _is_mounted() else (0.22 if sprinting else 0.30)
   if sprinting and not _is_mounted():
    _burst(hero - Vector2(facing * 13, 3), Color("#c8ad7c"), 2)
  if attack_timer <= 0:
-  if _held("power") and super_hits >= SUPER_HITS_REQUIRED:
+  if _held("power") and super_charge_hits>=SUPER_REQUIRED_HITS and grounded:
    _attack(true)
   elif (_held("attack") or attack_buffer > 0) and (grounded or _is_mounted() or attack_buffer>0):
    _attack()
@@ -788,35 +899,27 @@ func _tick(delta: float) -> void:
   lesson_open=false
   lesson_arrow.hide()
  if chapter_number==1 and training_stage<6:
+  if training_stage==2:
+   hero.x=minf(hero.x,1200.0)
   if training_stage==3 and dummy_hp>0:
-   hero.x = minf(hero.x,1460)
+   hero.x = minf(hero.x,1345)
   _tutorial_step()
  if hero.x > _elder_x() + 75:
   npc_passed = true
  for action in ["jump", "run", "attack"]:
   previous[action] = _held(action)
  _pickups()
- match wind_trial.step(hero, route_platforms, delta):
-  WindTrial.Result.EXPIRED:
-   _notice("Время вышло · начни с первого знака")
-  WindTrial.Result.COMPLETE:
-   hp = mini(MAX_HP, hp + 1)
-   stamina = MAX_STAMINA
-   exhausted = false
-   _burst(hero - Vector2(0, 28), Color("#ffdc99"), 16)
-   _notice("Тропа ветра пройдена · +1 сердце")
-   audio.play("pickup")
  for point in stage.get("checkpoints",[]):
   if hero.x>=point and hero.x<point+130 and grounded and point>checkpoint_x:
    checkpoint=true
    checkpoint_x=point
    checkpoint_y=hero.y
-   _notice("Привал найден")
+   _notice("Каменный ориентир · путь сохранён")
    audio.play("pickup")
  if chapter_number==1 and grounded and _floor_exists(hero.x) and hero.x>ARENA_START-650 and checkpoint_x<ARENA_START:
   checkpoint = true
   checkpoint_x=ARENA_START+80
-  _notice("Контрольная точка · восстановление +1 HP каждые 5 с")
+  _notice("Впереди табун")
   audio.play("pickup")
  if chapter_number==1 and phase==Phase.EXPLORE and hero.x>=ARENA_START-420 and horse_event<0:
   horse_event=0.0
@@ -827,6 +930,12 @@ func _tick(delta: float) -> void:
   _tick_boar(delta)
 
 func _pickups() -> void:
+ if chapter_number==1 and training_stage>=6:
+  for i in range(herd_tracks.size()):
+   if not found_tracks.has(i) and absf(hero.x-herd_tracks[i])<86 and grounded:
+    found_tracks[i]=true
+    _notice(HERD_CLUES[mini(i,HERD_CLUES.size()-1)])
+    audio.play("tutorial")
  for i in range(route_charms.size()):
   if not collected.has(i) and hero.distance_to(route_charms[i]) < 35:
    collected[i] = true
@@ -838,33 +947,43 @@ func _pickups() -> void:
   if collected_supplies.has(index):
    continue
   var at: Vector2 = route_supplies[index]
-  if absf(hero.x - at.x) > 30.0 or absf(hero.y - at.y) > 24.0:
+  if not grounded or absf(hero.x - at.x) > 30.0 or absf(hero.y - at.y) > 24.0:
    continue
   collected_supplies[index] = true
-  stamina = MAX_STAMINA
-  exhausted = false
-  hp = mini(MAX_HP, hp + 1)
+  _start_drink(1)
   _burst(at - Vector2(0, 28), Color("#8ed3bd"), 9)
-  _notice("Припасы · силы восстановлены")
-  audio.play("pickup")
+  break
+
+func _start_drink(restore:int) -> void:
+ drink_time=0.85
+ drink_heal=restore
+ stride_moving=false
+ attack_timer=0
+ if not exploration.inside or exploration.room.kind!="passage":_clear_input()
+
+func _advance_drink(dt:float) -> bool:
+ if drink_time<=0: return false
+ drink_time=maxf(0,drink_time-dt)
+ if drink_time<=0:
+  hp=mini(MAX_HP,hp+drink_heal)
+  heal_timer=0
+  audio.play("heal")
+ if exploration.inside: exploration.queue_redraw()
+ return true
 
 func _is_mounted() -> bool:
  return chapter_number in [2,3]
 
 func _attack(power: bool = false) -> void:
- if attack_timer > 0.0 or (power and super_hits < SUPER_HITS_REQUIRED):
-  return
- empowered = power
- var indoors: bool = is_instance_valid(exploration) and exploration.inside
- air_kick = not power and (not exploration.room_grounded if indoors else not _is_mounted() and not grounded)
+ var on_floor:bool=exploration.room_grounded if exploration.inside else grounded and vertical_speed>=0.0
+ if not on_floor or drink_time>0.0 or attack_timer>0.0 or (power and super_charge_hits<SUPER_REQUIRED_HITS): return
+ empowered=power
+ air_kick=false
  attack_timer = 0.30
- dive_previous_y=exploration.room_y if indoors else hero.y
- if air_kick:
-  if exploration.inside:exploration.room_vy=2300.0
-  else:vertical_speed=2300.0
  if power:
   super_used = true
-  super_hits = 0
+  super_charge_hits=0
+  super_delay=0.0
   super_timer = SUPER_EFFECT_TIME
   audio.play("charge")
   shake = 5
@@ -874,23 +993,22 @@ func _attack(power: bool = false) -> void:
  attack_landed = false
  audio.play("spear")
 
-func _register_hit() -> void:
- if not empowered and super_hits < SUPER_HITS_REQUIRED:
-  super_hits = mini(SUPER_HITS_REQUIRED,super_hits+1)
-  if super_hits==SUPER_HITS_REQUIRED:
-   audio.play("pickup")
-
 func _strike_damage() -> int:
  return SUPER_DAMAGE if empowered else 1
 
+func _register_normal_hit() -> void:
+ if not empowered:
+  super_charge_hits=mini(SUPER_REQUIRED_HITS,super_charge_hits+1)
+
 func _weapon_rect() -> Rect2:
  if air_kick:return Rect2(hero.x-38,minf(dive_previous_y,hero.y)-5,76,absf(hero.y-dive_previous_y)+65)
- var reach := 235.0 if empowered else 175.0 if _is_mounted() else 150.0
+ var reach := 175.0 if _is_mounted() else 150.0
  var height := 156.0 if _is_mounted() else 101.0
  return Rect2(hero.x + (0.0 if facing > 0 else -reach), hero.y-height, reach, height)
 
 func _can_hit(target: Rect2, key: String) -> bool:
- return (air_kick and attack_timer>0 or attack_timer <= 0.24 and attack_timer >= 0.06) and not swing_hits.has(key) and _weapon_rect().intersects(target)
+ var active:=attack_timer<=0.15 and attack_timer>=0.055 if empowered else attack_timer<=0.24 and attack_timer>=0.06
+ return active and grounded and not swing_hits.has(key) and _weapon_rect().intersects(target)
 
 func _resolve_attack() -> void:
  if attack_timer <= 0 or phase not in [Phase.EXPLORE, Phase.FIGHT]:
@@ -898,8 +1016,8 @@ func _resolve_attack() -> void:
  if dummy_hp > 0 and _can_hit(Rect2(1385, FLOOR_Y - 100, 50, 100), "dummy"):
   dummy_hp -= 1
   swing_hits.dummy = true
-  _register_hit()
   attack_landed = true
+  _register_normal_hit()
   _burst(Vector2(1410, FLOOR_Y - 70), Color("cfb77a"), 9)
   audio.play("hit")
   if dummy_hp == 0:
@@ -907,18 +1025,20 @@ func _resolve_attack() -> void:
    audio.play("break")
  if phase == Phase.FIGHT and boar_hp > 0 and _can_hit(Rect2(boar.x - 48, FLOOR_Y - 105, 96, 105), "boss"):
   swing_hits.boss = true
-  _register_hit()
-  boar_hp = maxi(0, boar_hp - _strike_damage())
+  boar_hp = maxi(0, boar_hp - (mini(_strike_damage(),maxi(0,boar_hp-1)) if empowered else 1))
   attack_landed = true
+  if not empowered:
+   _register_normal_hit()
   hit_flash = 0.16
   shake = 8 if empowered else 3
   if boar_state == "recover":
    boar_state = "stagger"
    boar_timer = 0.28
-  _burst(boar - Vector2(0, 60), Color("ffdb8f"), 12)
-  audio.play("hit")
   if boar_hp <= 0:
    _win()
+  else:
+   _burst(boar - Vector2(0, 60), Color("ffdb8f"), 12)
+   audio.play("hit")
 
 func _solids() -> Array:
  return route_platforms
@@ -1026,16 +1146,19 @@ func _decor_clear(x: float, half_width: float = 20.0) -> bool:
 
 func _elder_x() -> float:
  var home:float=stage.get("elder_x",390.0)
- return home+70*smoothstep(0,1,clampf((elapsed-elder_started_at)/1.8,0,1)) if elder_started_at>=0 else home
+ return home-70*smoothstep(0,1,clampf((elapsed-elder_started_at)/1.35,0,1)) if elder_started_at>=0 else home
 
 func _draw_layout_decor() -> bool:
- wind_trial.draw(self, route_platforms, camera_x, clock)
+ for x in stage.get("checkpoints",[]):
+  if x>=camera_x-50 and x<=camera_x+get_viewport_rect().size.x+50:
+   art.cairn(self,Vector2(x-camera_x,_floor_at(x)),x<=checkpoint_x,clock)
  for index in range(route_supplies.size()):
   if not collected_supplies.has(index):
    art.supply(self, route_supplies[index] - Vector2(camera_x, 0), clock)
  if not stage.has("decor"):
   return false
  for entry in stage.decor:
+  if entry.name=="yurt": continue
   var at: Vector2 = entry.at
   if at.x<camera_x-500 or at.x>camera_x+1800:
    continue
@@ -1047,10 +1170,6 @@ func _draw_layout_decor() -> bool:
    if support>=0 and support<route_platforms.size():
     at=route_platforms[support].position+Vector2(entry.get("offset",0.0),0)
    art.prop(self, entry.name, at - Vector2(camera_x, 0), entry.size)
- for door in stage.get("doors",[]):
-  if door.at.x<camera_x-450 or door.at.x>camera_x+1700:continue
-  if door.kind=="secret":art.cave_mouth(self,door.at-Vector2(camera_x,0))
-  else:art.prop(self,"yurt",Vector2(door.at.x-camera_x,_floor_at(door.at.x)),Vector2(420,295))
  return true
 
 func _draw_scenic_rocks() -> void:
@@ -1082,12 +1201,12 @@ func _tick_boar(delta: float) -> void:
  var enraged := boar_hp <= boss_max_hp / 2
  match boar_state:
   "approach":
-   boar_facing = signf(hero.x - boar.x)
-   boar.x = move_toward(boar.x, hero.x, 125 * delta)
+   if absf(hero.x-boar.x)>1:boar_facing=signf(hero.x-boar.x)
+   boar.x = move_toward(boar.x, hero.x, 245 * delta)
    if absf(boar.x - hero.x) < 430:
     boar_state = "windup"
-    boar_timer = stage.windup * (0.82 if enraged else 1.0)
-    charge_direction = signf(hero.x - boar.x)
+    boar_timer = stage.windup * (0.64 if enraged else 0.80)
+    charge_direction = boar_facing
   "windup":
    if boar_timer <= 0:
     boar_state = "charge"
@@ -1107,11 +1226,11 @@ func _tick_boar(delta: float) -> void:
     else:
      boss_chain = 0
      boar_state = "recover"
-     boar_timer = stage.recover * (0.9 if enraged else 1.0)
+     boar_timer = stage.recover * (0.62 if enraged else 0.76)
   "recover", "stagger":
    if boar_timer <= 0:
     boar_state = "approach"
- if boar_state in ["charge", "approach"] and absf(hero.x - boar.x) < 75 and hero.y > FLOOR_Y - 85 and invulnerable <= 0:
+ if boar_state in ["charge", "approach"] and absf(hero.x - boar.x) < 75 and hero.y > FLOOR_Y - 63 and invulnerable <= 0:
   _hurt()
 
 func _hurt() -> void:
@@ -1135,12 +1254,20 @@ func _win() -> void:
  if victory_timer>=0:
   return
  defeated_at=clock
+ defeated_enemies["boar_boss"] = true
  boar_state="down"
  victory_timer=0.0
+ finish_start_x=hero.x
+ if absf(boar.x-hero.x)>2:facing=signf(boar.x-hero.x)
+ finish_contact_x=boar.x+boar_facing*8.0-facing*133.0
+ _reset_stride()
+ attack_timer=0
+ super_timer=0
+ hit_flash=0
+ shake=0
  victory_line="Это моё первое сражение. Я победил и спас табун."
  phase=Phase.CINEMATIC
  _clear_input()
- audio.play("win")
 
 func _finish_level() -> void:
  phase=Phase.OUTRO
@@ -1153,38 +1280,76 @@ func _finish_level() -> void:
 
 func _tick_cinematic(dt:float) -> void:
  if victory_timer>=0:
+  var prev:=victory_timer
   victory_timer+=dt
+  var ready:=finish_contact_x-facing*16.0
+  var old_x:=hero.x
+  if victory_timer<SPEAR_SET:
+   hero.x=lerpf(finish_start_x,ready,smoothstep(0,SPEAR_SET,victory_timer))
+  else:
+   hero.x=lerpf(ready,finish_contact_x,smoothstep(SPEAR_SET,SPEAR_CONTACT,victory_timer))
+  _step_stride(dt,absf(hero.x-old_x),false,true)
+  hero.y=_floor_at(hero.x)
+  if prev<SPEAR_CONTACT and victory_timer>=SPEAR_CONTACT:
+   audio.play("hit")
+   _burst(Vector2(finish_contact_x+facing*123.0,hero.y-59),Color("e5bd7b"),4)
+  if prev<1.55 and victory_timer>=1.55:audio.play("win")
   if victory_timer>=4.5:
    _finish_level()
  elif chapter_number==1:
   horse_event+=dt
-  if horse_event<1.0:
-   boar.x=move_toward(boar.x,ARENA_START+660,dt*260)
+  var old_x:=hero.x
+  hero.x=move_toward(hero.x,maxf(hero.x,ARENA_START+40),dt*SPEED)
+  hero.y=_floor_at(hero.x)
+  facing=1
+  _step_stride(dt,hero.x-old_x,false,true)
+  var contact_x:=_herd_start()-HERD_CONTACT
+  if not horse_fled:
+   charge_speed=move_toward(charge_speed,365.0,730.0*dt)
+   boar.x=move_toward(boar.x,contact_x,dt*charge_speed)
+   boar.y=_floor_at(boar.x)
    boar_state="charge"
    boar_facing=1
-  elif horse_event<1.2 and not horse_fled:
-   horse_fled=true
-   audio.play("hit")
-   audio.play("horse")
-   _burst(Vector2(ARENA_START+760,FLOOR_Y-70),Color("efcba3"),8)
-  elif horse_event>=3.8:
-   phase=Phase.FIGHT
-   hero.x=maxf(hero.x,ARENA_START+40)
-   boar_state="approach"
-   _notice("Табун убегает. Защити его!")
+   if is_equal_approx(boar.x,contact_x):
+    herd_contact_at=horse_event
+    horse_fled=true
+    audio.play("hit")
+    audio.play("horse")
+    _burst(Vector2(boar.x+82,boar.y-64),Color("d9b58a"),7)
+  else:
+   var since:=horse_event-herd_contact_at
+   boar.x=contact_x-14.0*smoothstep(0.0,0.25,since)
+   boar.y=_floor_at(boar.x)
+   boar_state="recover"
+   if since>0.8: boar_facing=-1
+   if since>=2.5 and not stride_moving:
+    phase=Phase.FIGHT
+    boar_state="approach"
+    _begin_faceoff()
+
+func _herd_start() -> float:
+ return float(stage.boss_spawn.x)+HERD_LEAD
+
+func _herd_distance(seconds:float) -> float:
+ var t:=maxf(0,seconds)
+ var accel_time:=minf(t,0.78)
+ return 0.5*700.0*accel_time*accel_time+546.0*maxf(t-0.78,0.0)
 
 func _draw_horse_scene() -> void:
+ if horse_fled and herd_contact_at<0: return # Checkpoint retry after the herd has escaped.
  for i in range(3):
-  var flee:=maxf(0,horse_event-1.0-i*0.18)*570
-  var p:=Vector2(ARENA_START+780+i*175+flee-camera_x,FLOOR_Y)
+  var since:=horse_event-herd_contact_at-i*0.21 if horse_fled else -1.0
+  var flee:=_herd_distance(since)
+  var x:float=_herd_start()+HERD_OFFSETS[i]+flee
+  var p:=Vector2(x-camera_x,_floor_at(x))
   if p.x<-220 or p.x>1500:
    continue
-  var clip:="gallop" if flee>45 else "idle"
-  var tint:=Color("ff9c83") if horse_event>1 and horse_event<1.25 and i==0 else Color.WHITE
-  character_frames.pose(self,"horse",clip,int(clock*(12 if flee>45 else 3)+i)%6,p,1,tint)
+  var row:=2 if since>=0 and since<.35 else 1 if flee>1.0 else 0
+  var step:=clampf(since*6/.35,0,5.999) if row==2 else fposmod(flee*6/160,6)
+  CharacterFrames.Cast.paint(self,"herd",row,step,p,1,1.21)
 
 func _draw_victory_line() -> void:
- if victory_timer<0 or victory_timer>4.5:
+ if victory_timer<0 or victory_timer>4.5 or (chapter_number==1 and victory_timer<1.68):
   return
  var p:=hero-Vector2(camera_x,0)
  var box:=Rect2(clampf(p.x-230,20,790),p.y-(275 if _is_mounted() else 225),465,64)
@@ -1221,31 +1386,28 @@ func _control_unlocked(action: String) -> bool:
 func _lesson(stage_number: int, target: String, title: String, text: String) -> void:
  training_stage = stage_number
  lesson_open = true
- lesson_target = target
- _notice(title+" · "+{"right":"A / D","jump":"Пробел","attack":"J / G","run":"K + направление","power":"L"}[target])
- _refresh_ui()
- var center: Vector2 = action_buttons[target].get_global_rect().get_center()
- lesson_arrow.points = PackedVector2Array([center+Vector2(0,-94),center+Vector2(0,-52),center+Vector2(-12,-66),center+Vector2(0,-52),center+Vector2(12,-66)])
- lesson_arrow.show()
+ lesson_target=target
+ stride_moving=false
+ _show_panel(title,text,"Продолжить")
+ lesson_arrow.hide()
  audio.play("tutorial")
 
 func _tutorial_step() -> void:
  if chapter_number!=1 or phase!=Phase.EXPLORE or lesson_open:
   return
  if training_stage==0:
-  _lesson(1,"right","ПЕРВЫЕ ШАГИ","Путь начинается здесь.\n\nЭти две кнопки двигают героя влево и вправо.\nНа клавиатуре: A / D или стрелки.\n\nДойди до края сухого оврага. Остальное освоим постепенно.")
+  training_stage=1
  elif training_stage==1 and hero.x>=470:
-  _lesson(2,"jump","ПРЫЖОК","Сначала потренируй прыжок на свободной тропе. Дальше будут большие овраги.\n\nНажми Прыжок перед краем и держи направление.\nКлавиатура: Пробел. Для нового прыжка нажми заново.\n\nОстановись и выбери место приземления.")
- elif training_stage==2 and hero.x>=1190:
-  _lesson(3,"attack","КОПЬЁ И МАНЕКЕН","Перед тобой тренировочный манекен.\n\nПодойди, повернись к нему и нанеси три удара.\nКопьё: J / G. Следующий взмах можно начать сразу после предыдущего.\n\nДальше пройдёшь, когда манекен будет разбит.")
+  _lesson(2,"jump","Прыжок","Впереди склон. Нажми кнопку со стрелкой вверх или пробел, чтобы прыгнуть.")
+ elif training_stage==2 and tutorial.jump and hero.x>=1190:
+  _lesson(3,"attack","Урок копья","Перед тобой чучело. Подойди к нему и нанеси три удара копьём.")
  elif training_stage==3 and dummy_hp<=0:
-  _lesson(4,"run","БЕГ ПО СТЕПИ","Удерживай K вместе с направлением, чтобы бежать.\n\nБег расходует выносливость. На шаге и остановке она восстанавливается.\n\nПробеги до следующего указателя.")
+  _lesson(4,"run","По следам табуна","Сдвинь джойстик до края, чтобы побежать. На клавиатуре удерживай K вместе с направлением.")
  elif training_stage==4 and tutorial.run and hero.x>=1530:
-  super_hits = SUPER_HITS_REQUIRED
-  _lesson(5,"power","СИЛА БАТЫРА","Суперудар заряжается за 11 обычных попаданий. Промахи не считаются. Заряд сохранится, пока не нажмёшь L.\n\nСейчас дан один учебный заряд. Испытай его!")
+  _lesson(5,"power","Клинок батыра","Испытай особый удар на земле. Через четыре секунды клинок будет готов снова.")
  elif training_stage==5 and super_used:
-  training_stage = 6
-  _notice("Обучение пройдено · потренируйся на тропе перед боем")
+  training_stage=6
+  _notice("Теперь найди табун по следам копыт.")
 
 func _notice(text: String) -> void:
  banner_text = text
@@ -1258,17 +1420,27 @@ func _refresh_ui() -> void:
  _refresh_npc()
  var active := phase in [Phase.EXPLORE, Phase.FIGHT]
  player_hud.visible = active
- player_hud.update_status(hp, stamina, exhausted)
- chapter_banner.visible = active
+ var arena:=_boss_present()
+ player_hud.update_status(hp,MAX_HP)
+ rival_hud.visible=arena
+ rival_hud.update_status(boar_hp,boss_max_hp)
+ fight_call.visible=arena and countdown>0.0 and not paused
+ if fight_call.visible:
+  fight_call.text=["СРАЖАТЬСЯ!","3","2","1"][clampi(ceili(countdown/0.8)-1,0,3)]
+  fight_call.modulate.a=0.7+0.3*minf(1.0,fposmod(countdown,0.8)*6.0)
+ sound_button.offset_top=84 if arena else 18
+ sound_button.offset_bottom=sound_button.offset_top+55
+ pause_button.offset_top=sound_button.offset_top
+ pause_button.offset_bottom=sound_button.offset_bottom
+ chapter_banner.visible = active and not arena and not exploration.inside
  var chapter_goal := "Защити табун" if phase == Phase.FIGHT and chapter_number == 1 else str(stage.get("hook", "Следуй по тропе"))
+ if chapter_number==1 and training_stage>=6 and not arena:
+  chapter_goal="По следу табуна   %d / %d" % [found_tracks.size(),herd_tracks.size()]
  chapter_banner.set_objective(chapter_number, chapter_goal)
- lesson_hint.visible=lesson_open and active and not paused
- if lesson_hint.visible:
-  var target:Vector2=action_buttons[lesson_target].get_global_rect().get_center()
-  lesson_hint.position=Vector2(clampf(target.x-110,5,1055),target.y-153)
-  lesson_hint.text="Нажми: "+{"right":"вправо · D","jump":"прыжок · Пробел","attack":"удар · J / G","run":"бег · K","power":"суперудар · L"}[lesson_target]
+ lesson_hint.visible=false
+ lesson_arrow.visible=lesson_hint.visible
  hud.text = "ЕРАСЫЛ"
- loot_label.text = "Асыки: %d / %d" % [collected.size(), route_charms.size()]
+ loot_label.text = "Асыки  %d" % collected.size() if chapter_number==1 else "Асыки  %d     Враги  %d / 20" % [collected.size(),defeated_enemies.size()]
  objective.text = "ГЛАВА I  /  Защити табун" if phase == Phase.FIGHT else "ГЛАВА I  /  Найди лошадей у реки >"
  if phase == Phase.FIGHT:
   hint.text = {"approach": "Держи дистанцию. Кабан готовится к броску.", "windup": "СЕЙЧАС БРОСОК! Прыжок — пробел · Бег — K", "charge": "УКЛОНЯЙСЯ!", "recover": "АТАКУЙ СБОКУ! Копьё — J", "stagger": "Есть попадание! Отойди и приготовься к броску."}.get(boar_state, "")
@@ -1279,28 +1451,25 @@ func _refresh_ui() -> void:
  elif hero.x < 1650:
   hint.text = "Потренируй копьё на мишени: J · 3 попадания"
  elif hero.x < 3100:
-  hint.text = "Бег: K · Лечение: +1 HP каждые 5 секунд без урона"
+  hint.text = "Следуй по тропе к табуну."
  else:
   hint.text = "Следуй к табуну > Контрольная точка перед боем"
  boss_label.text = "КАБАН    %d / %d" % [maxi(0, boar_hp), boss_max_hp]
- controls.visible = active and not paused
+ controls.visible = active and not paused and not lesson_open and countdown<=0.0 and elder_intro<=0.0 and drink_time<=0.0
  hud.visible = false
- loot_label.visible = false
+ loot_label.visible = active and not paused
  objective.visible = false
  hint.visible = false
  pause_button.visible = active
- sound_button.visible = active or phase == Phase.TITLE
+ sound_button.visible = active
  sound_button.text = "ВЫКЛ" if muted else "ЗВУК"
  sound_button.tooltip_text = "Звук: включить / выключить (M)"
  boss_label.visible = false
  banner.text = banner_text
- banner.visible = active and banner_timer > 0 and not lesson_open and not exploration.inside
- if active and wind_trial.seconds_left > 0.0 and not exploration.inside:
-  banner.text = "ТРОПА ВЕТРА   %d / %d     %d с" % [wind_trial.progress, WindTrial.MARKS, ceili(wind_trial.seconds_left)]
-  banner.visible = true
+ banner.visible = active and countdown<=0.0 and banner_timer > 0 and not lesson_open and not exploration.inside
  for action in action_buttons:
   action_buttons[action].visible = _control_unlocked(action)
-  action_buttons[action].charge_ratio = float(super_hits)/SUPER_HITS_REQUIRED if action == "power" else 1.0
+  action_buttons[action].charge_ratio = (float(super_charge_hits)/float(SUPER_REQUIRED_HITS)) if action=="power" else 1.0
   action_buttons[action].modulate = Color.WHITE
 
 func _burst(at: Vector2, color: Color, count: int) -> void:
@@ -1308,11 +1477,19 @@ func _burst(at: Vector2, color: Color, count: int) -> void:
   var angle := TAU * i / count
   particles.append({"p": at, "v": Vector2(cos(angle), sin(angle)) * (65 + i * 13), "life": 0.45, "color": color})
 
+func _hoof_dust(foot:Vector2,dir:float)->void:
+ for i in range(3):
+  particles.append({"p":foot+Vector2(-dir*(25+i*4),-4),"v":Vector2(-dir*(38+i*11),-27-i*6),"life":.23+i*.04,"color":Color("c2a178"),"dust":true})
+
 func _tick_particles(delta: float) -> void:
  for i in range(particles.size() - 1, -1, -1):
   particles[i].life -= delta
   particles[i].p += particles[i].v * delta
-  particles[i].v.y += 450 * delta
+  if particles[i].get("dust",false):
+   particles[i].v.y+=130*delta
+   particles[i].color.a=clampf(particles[i].life*2.8,0.0,.75)
+  else:
+   particles[i].v.y += 450 * delta
   if particles[i].life <= 0:
    particles.remove_at(i)
 
@@ -1324,16 +1501,13 @@ func _draw() -> void:
  var size := get_viewport_rect().size
  var offset := Vector2(sin(clock * 70), cos(clock * 53)) * shake
  draw_set_transform(offset)
- art.background(self, camera_x, size,chapter_number)
+ art.background(self,camera_x,size,chapter_number,WORLD_END)
  art.lakeside(self,stage.get("scenic_lakes",[]),camera_x,clock)
- art.ground(self, camera_x, size.x, FLOOR_Y, route_gaps,route_depths)
+ art.settlement(self,camera_x,stage)
+ art.ground(self,camera_x,size.x,FLOOR_Y,route_gaps,route_depths,stage.get("doors",[]))
  for platform_rect in route_platforms:
   art.platform(self, platform_rect, camera_x, chapter_number, route_depths)
  if not _draw_layout_decor():
-  for x in [160.0, 480.0]:
-   if not _decor_clear(x, 140):
-    continue
-   art.prop(self, "yurt", Vector2(x - camera_x, FLOOR_Y), Vector2(280, 217))
   for x in [830.0, 2200.0, 3310.0, 5070.0]:
    if not _decor_clear(x, 50):
     continue
@@ -1361,8 +1535,23 @@ func _draw() -> void:
  for span in stage.spikes:
   art.spikes(self,span,camera_x,FLOOR_Y)
  _draw_horse_scene()
- _draw_hero(hero - Vector2(camera_x, 0))
- _draw_boar(boar - Vector2(camera_x, 0))
+ if training_stage>=6:
+  for i in range(herd_tracks.size()):
+   var x:=herd_tracks[i]-camera_x
+   if x < -90 or x > size.x+90: continue
+   for hoof in range(5):
+    var foot:=Vector2(x+(hoof-2)*18,_floor_at(herd_tracks[i])+(3 if hoof%2 else 0))
+    draw_arc(foot-Vector2(0,1),5,0.0,PI,6,Color("553d2a"),3)
+    draw_line(foot-Vector2(3,0),foot-Vector2(2,3),Color("b48c58"),2)
+   if not found_tracks.has(i):
+    var cue:=Vector2(x,FLOOR_Y-27+sin(clock*3)*2)
+    draw_colored_polygon(PackedVector2Array([cue+Vector2(0,-5),cue+Vector2(4,0),cue+Vector2(0,5),cue+Vector2(-4,0)]),Color("f8ce7c"))
+ if victory_timer>=0:
+  _draw_boar(boar-Vector2(camera_x,0))
+  _draw_hero(hero-Vector2(camera_x,0))
+ else:
+  _draw_hero(hero-Vector2(camera_x,0))
+  _draw_boar(boar-Vector2(camera_x,0))
  _draw_super_strike(self, hero - Vector2(camera_x, 0), false)
  for particle in particles:
   var p: Vector2 = particle.p - Vector2(camera_x, 0)
@@ -1370,87 +1559,130 @@ func _draw() -> void:
  draw_set_transform(Vector2.ZERO)
  _draw_victory_line()
  draw_rect(Rect2(0,584,size.x,maxf(0,size.y-584)),Color(0.02,0.05,0.03,0.14))
- if phase not in [Phase.EXPLORE, Phase.FIGHT] or paused:
+ if (phase not in [Phase.EXPLORE, Phase.FIGHT] and victory_timer<0) or paused:
   draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.07, 0.1, 0.38))
 
 func _draw_elder(p:Vector2)->void:
  if elder_started_at<0 or p.x< -180 or p.x>1460:return
  var direction:float=-1.0 if hero.x<_elder_x() else 1.0
- var clip:="point" if int(clock*0.6)%2==0 else "talk"
- character_frames.pose(self,"elder",clip,int(clock*7)%6,p,direction)
+ var time:=maxf(0,elapsed-elder_started_at)
+ if time<1.35:
+  var distance:=70.0*smoothstep(0,1,time/1.35)
+  CharacterFrames.Cast.paint(self,"elder",3,fposmod(distance*6/48,6),p,-1,.80)
+  return
+ var cycle:=fmod(time-1.35,6.8)
+ var clip:="talk" if cycle<3.4 else "point"
+ # Raise and lower the same staff before the next gesture starts.
+ var amount:=sin(PI*fmod(cycle,3.4)/3.4)
+ character_frames.pose(self,"elder",clip,amount*5.45,p,direction)
 
-func _draw_hero(p: Vector2) -> void:
+func _draw_hero(p:Vector2)->void:
+ if chapter_number==1 and phase==Phase.CINEMATIC and victory_timer>=0 and victory_timer<1.65:
+  var extension:=lerpf(.0,3.35,smoothstep(SPEAR_SET,SPEAR_CONTACT,victory_timer))
+  var pose:=lerpf(extension,5.99,smoothstep(SPEAR_RELEASE,1.58,victory_timer))
+  _shadow(p,31)
+  if victory_timer<SPEAR_SET and stride_moving:
+   character_frames.pose(self,"hero","run",run_clock*6,p,facing)
+  else:
+   var col:=clampi(floori(pose*2),0,11)
+   var inset:=22.0*smoothstep(SPEAR_CONTACT-.08,SPEAR_CONTACT,victory_timer)*(1-smoothstep(SPEAR_RELEASE,SPEAR_RELEASE+.12,victory_timer))
+   var size:=Vector2(288,192)
+   draw_set_transform(p.round(),0,Vector2(facing,1)*CharacterFrames.Cast.HERO_SCALE[0])
+   # The foreground overlaps the very end of the blade at contact.
+   var visible_width:=288.0 if inset==0 else 267.0-inset
+   var extent:=Vector2(visible_width,size.y)
+   draw_texture_rect_region(CharacterFrames.Cast.sheet("spear-finish"),Rect2(-CharacterFrames.Cast.SOLE,extent),Rect2(Vector2(col*size.x,0),extent))
+   draw_set_transform(Vector2.ZERO)
+  return
+ if exploration.collapsing:
+  _paint_drop(self,p,_breakthrough_pose())
+  return
+ if grounded and hp>0:
+  _shadow(p,31)
+ _paint_hero(self,p,grounded,vertical_speed,FOOT_JUMP)
+
+func _breakthrough_pose()->float:
+ if exploration.collapse_time<exploration.CRACK_TIME:
+  return exploration.collapse_time/exploration.CRACK_TIME
+ return lerpf(1.0,2.0,clampf((hero.y-FLOOR_Y)/150.0,0,1))
+
+func _paint_drop(canvas:CanvasItem,foot:Vector2,phase_step:float)->void:
+ var age_row:=0 if chapter_number==1 else 1 if chapter_number<=3 else 2
+ CharacterFrames.Cast.paint(canvas,"breakthrough",age_row,phase_step,foot,facing,CharacterFrames.Cast.HERO_SCALE[chapter_number-1])
+
+func _paint_hero(canvas:CanvasItem,p:Vector2,on_floor:bool,vy:float,jump_speed:float)->void:
+ if drink_time>0.0 and hp>0:
+  var age:=0 if chapter_number==1 else 1 if chapter_number<=3 else 2
+  CharacterFrames.Cast.paint(canvas,"kumys-drink",age,CharacterFrames.action_step(drink_time,.85),p,facing,CharacterFrames.Cast.HERO_SCALE[chapter_number-1])
+  return
  if hp<=0:
   if death_at<0:death_at=clock
-  var t:=clampf((clock-death_at)/0.8,0,1)
-  character_frames.pose(self,"hero","hurt",clampi(int(t*6),0,5),p,facing,Color.WHITE,t*1.35*facing)
+  var age_row:=0 if chapter_number==1 else 1 if chapter_number<=3 else 2
+  CharacterFrames.Cast.paint(canvas,"fallen",age_row,minf((clock-death_at)*7,5.999),p,facing,CharacterFrames.Cast.HERO_SCALE[chapter_number-1])
   return
- if grounded:
-  _shadow(p,31)
- var clip := "idle"
- # The idle pose is held. Movement always advances through the six drawn frames.
- var step := 0
- if is_instance_valid(exploration) and exploration.bounce>0:
-  clip="hurt"
-  step=clampi(int((0.85-exploration.bounce)*7),0,5)
+ var clip:="idle"
+ var step:=5.0*(0.5-0.5*cos(clock*2.8))
+ if super_timer>0 and empowered:
+  # Super uses the same grounded spear motion as the regular attack; the
+  # stronger hit is communicated by the impact streaks drawn separately.
+  clip="attack"
+  step=CharacterFrames.action_step(super_timer,SUPER_EFFECT_TIME)
  elif attack_timer>0:
-  clip="kick" if air_kick else "super" if empowered else "attack"
-  step=clampi(int((1.0-attack_timer/0.30)*6),0,5)
- elif not grounded:
+  clip="attack"
+  step=CharacterFrames.action_step(attack_timer,0.30)
+ elif not on_floor:
   clip="jump"
-  step=_air_frame(vertical_speed,690.0)
- elif invulnerable>1.15:
+  step=clampf((vy+jump_speed)*3.0/jump_speed,0.0,5.999)
+ elif invulnerable>1.10 and invulnerable<=1.35:
   clip="hurt"
-  step=clampi(int((1.4-invulnerable)*24),0,5)
- elif landing_timer>0:
+  step=CharacterFrames.action_step(invulnerable-1.10,0.25)
+ elif landing_timer>0 and not exploration.inside:
   clip="land"
-  step=clampi(int((0.12-landing_timer)*50),0,5)
+  step=CharacterFrames.action_step(landing_timer,0.12)
  elif stride_moving:
   clip="run"
-  step=_stride_frame()
- character_frames.pose(self,"hero",clip,step,p+Vector2(0,18 if clip=="kick" else 0),facing,Color("ffe3c9") if invulnerable>1.05 else Color.WHITE)
+  step=run_clock*6.0
+ var tint:=Color("ffe3c9") if invulnerable>1.05 else Color.WHITE
+ character_frames.pose(canvas,"hero",clip,step,p,facing,tint)
 
-func _draw_super_strike(canvas: CanvasItem, foot: Vector2, mounted: bool) -> void:
- if super_timer <= 0.0:
-  return
- var t := 1.0 - super_timer / SUPER_EFFECT_TIME
- var center := (foot - Vector2(0, 114 if mounted else 70)).round()
- var span := 48.0 + 169.0 * ease(t, 0.45)
- var fade := 1.0 - t
- var tail := Vector2(span * 0.31, 19.0)
- var edge := Vector2(span, -12.0 + t * 24.0)
- canvas.draw_set_transform(center, 0.0, Vector2(facing, 1.0))
- canvas.draw_colored_polygon(PackedVector2Array([Vector2(span * 0.15, 19), Vector2(span * 0.60, -42), edge + Vector2(6, 0), Vector2(span * 0.83, 29)]), Color(1.0, 0.63, 0.22, fade * 0.29))
- canvas.draw_colored_polygon(PackedVector2Array([tail, Vector2(span * 0.66, -25), edge, Vector2(span * 0.81, 17)]), Color(0.78, 0.49, 0.21, fade * 0.84))
- canvas.draw_colored_polygon(PackedVector2Array([Vector2(span * 0.20, 7), Vector2(span * 0.67, -16), edge, Vector2(span * 0.75, 5)]), Color(1.0, 0.96, 0.77, fade))
- var flare := edge.round()
- canvas.draw_rect(Rect2(flare - Vector2(2, 11), Vector2(4, 22)), Color(1.0, 0.91, 0.61, fade))
- canvas.draw_rect(Rect2(flare - Vector2(9, 2), Vector2(18, 4)), Color(1.0, 0.91, 0.61, fade))
- for i in range(7):
-  var point := Vector2(span * (0.46 + i * 0.07), float(i * 13 % 38) - 18.0 + t * (i - 3) * 8.0).round()
-  canvas.draw_rect(Rect2(point, Vector2(5 + i % 3 * 2, 3)), Color(1.0, 0.72, 0.36, fade))
- canvas.draw_set_transform(Vector2.ZERO)
-
+func _draw_super_strike(canvas:CanvasItem,foot:Vector2,mounted:bool)->void:
+ if super_timer<=0:return
+ # The arm and blade belong to the regular attack pose. Add readable pixel
+ # streaks at the moment of contact so the super feels stronger without a
+ # second, mismatched character animation.
+ var t:=1.0-super_timer/SUPER_EFFECT_TIME
+ if t<0.40 or t>0.72:return
+ var flash:=sin(PI*(t-.40)/.32)
+ var tip:=foot+Vector2(facing*(138 if mounted else 92),-111 if mounted else -80)
+ var ink:=Color(1,.88,.44,flash)
+ for i in range(3):
+  var span:=Vector2(facing*(18+10*i)*flash,-(7+9*i)*flash)
+  var side:=Vector2(0,10+8*i)
+  canvas.draw_line(tip-span-side,tip+span+side,ink,2.5,true)
 
 func _draw_boar(p: Vector2) -> void:
  _shadow(p,60)
  var clip := "idle"
- var step := int(clock*6)%6
+ var step := fposmod(clock*6,6.0)
  if boar_hp<=0:
   clip="down"
-  step=clampi(int((clock-defeated_at)*9),0,5)
+  step=clampf((victory_timer-SPEAR_RELEASE)*6.8,0,5.999)
+  if victory_timer<SPEAR_CONTACT:
+   clip="idle"
+   step=0
  elif hit_flash>0:
   clip="hurt"
-  step=clampi(int((0.16-hit_flash)*36),0,5)
- elif boar_state=="charge":
+  step=character_frames.action_step(hit_flash,0.16)
+ elif boar_state=="charge" or (phase==Phase.FIGHT and boar_state=="approach"):
   clip="run"
-  step=int(clock*15)%6
+  step=boar_stride
  elif boar_state=="windup":
   clip="windup"
-  step=clampi(int((1.0-boar_timer/stage.windup)*6),0,5)
+  step=character_frames.action_step(boar_timer,stage.windup)
  elif boar_state in ["recover","stagger"]:
   clip="recover"
- character_frames.pose(self,"boar",clip,step,p,boar_facing)
+ var boar_size := 1.14 if chapter_number == 1 else 1.0
+ character_frames.pose(self,"boar",clip,step,p,boar_facing,Color.WHITE,0.0,boar_size)
  if boar_state == "windup" and phase == Phase.FIGHT:
   draw_line(p + Vector2(0,-165),p + Vector2(0,-145),Color("ffdc77"),6)
   draw_circle(p + Vector2(0,-135),4,Color("ffdc77"))

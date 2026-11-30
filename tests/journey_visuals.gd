@@ -32,10 +32,6 @@ func run()->void:
    g.hero = Vector2(g.camera_x + 500.0, 550)
    g.queue_redraw()
    await shot("meadow-join")
-   g.camera_x = g.wind_trial.target.x - 660
-   g.hero = Vector2(g.wind_trial.target.x - 220, 550)
-   g.queue_redraw()
-   await shot("wind-trail")
   if chapter==4:
    g.hero=Vector2(30500,725)
    g.camera_x=30000

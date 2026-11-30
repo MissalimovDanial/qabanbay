@@ -12,7 +12,7 @@ extends Button
 
 func _ready() -> void:
  mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
- tooltip_text = {"left":"Шаг влево   ·   A / ←","right":"Шаг вправо   ·   D / →","jump":"Прыжок   ·   Пробел","run":"Бег   ·   Удерживай K и направление","attack":"Копьё   ·   J / G","power":"Суперудар   ·   L после 11 попаданий"}.get(action, "")
+ tooltip_text = {"left":"Шаг влево   ·   A / ←","right":"Шаг вправо   ·   D / →","jump":"Прыжок   ·   Пробел","run":"Бег   ·   Удерживай K и направление","attack":"Копьё   ·   J / G","power":"Суперудар   ·   L · заряд от обычных попаданий"}.get(action, "")
 
 func _make_custom_tooltip(for_text: String) -> Object:
  var card := PanelContainer.new()
@@ -100,8 +100,8 @@ func _draw() -> void:
    draw_line(center+Vector2(-16,18),center+Vector2(13,-15),ink,4,true)
    draw_colored_polygon(PackedVector2Array([center+Vector2(10,-12),center+Vector2(14,-27),center+Vector2(25,-29),center+Vector2(21,-14)]),ink)
    draw_line(center+Vector2(5,-10),center+Vector2(17,0),ink,3,true)
- if action=="power" and charge_ratio<1:
-  draw_string(ThemeDB.fallback_font,center+Vector2(-17,32),str(roundi(charge_ratio*11))+"/11",HORIZONTAL_ALIGNMENT_LEFT,-1,12,ink)
+ # The chamber itself is the only progress indicator. No numeric hit counter
+ # is shown so the control stays readable on small mobile screens.
  draw_arc(center, radius - 2, -PI*0.82, -PI*0.23, 24, Color(1,1,1,0.12), 2, true)
  if is_pressed():
   draw_arc(center, radius+5, 0, TAU, 80, Color("fff0ad"), 3, true)

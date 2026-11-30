@@ -2,7 +2,6 @@
 extends Control
 ## Illustrated chapter cover. Scenes retain their own gameplay and Layout nodes.
 signal start_requested
-signal map_requested
 
 const CHAPTER_COVERS := preload("res://art/animation/chapter-covers.png")
 const ROMAN := ["I", "II", "III", "IV", "V"]
@@ -20,7 +19,6 @@ var status_label: Label
 var picture_caption: Label
 var difficulty_label: Label
 var start_button: Button
-var map_button: Button
 var _built := false
 var scene_art=preload("res://scripts/level_art.gd").new()
 var hero_frames=preload("res://scripts/character_frames.gd").new()
@@ -71,20 +69,20 @@ func _build_ui() -> void:
  _text("ҚАБАНБАЙ",36,Color("f3d18d"),Vector2(68,45),Vector2(500,52),"SeriesTitle")
  _text("П У Т Ь   Б А Т Ы Р А",13,Color("8eaea8"),Vector2(71,99),Vector2(400,24),"SeriesSubtitle")
  chapter_label = _text("",16,Color("d3b97f"),Vector2(71,167),Vector2(455,28),"ChapterLabel")
- place_label = _text("",18,Color("99d4c1"),Vector2(71,220),Vector2(452,34),"PlaceLabel")
+ place_label = _text("",16,Color("99d4c1"),Vector2(71,220),Vector2(452,34),"PlaceLabel")
  title_label = _text("",43,Color("fff0cf"),Vector2(68,260),Vector2(456,112),"ChapterTitle")
  title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- hook_label = _text("",22,Color("c6d1c9"),Vector2(71,394),Vector2(431,105),"ChapterHook")
+ hook_label = _text("",22,Color("c6d1c9"),Vector2(71,377),Vector2(440,96),"ChapterHook")
  hook_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- picture_caption = _text("",13,Color("edd39c"),Vector2(567,510),Vector2(627,30),"PictureCaption")
+ picture_caption = _text("",13,Color("edd39c"),Vector2(649,587),Vector2(527,30),"PictureCaption")
  picture_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- difficulty_label = _text("",15,Color("d6caa8"),Vector2(554,558),Vector2(500,28),"DifficultyLabel")
+ difficulty_label = _text("",15,Color("d6caa8"),Vector2(71,482),Vector2(431,29),"DifficultyLabel")
  status_label = _text("",15,Color("99c6ad"),Vector2(72,526),Vector2(455,30),"CompletionStatus")
  start_button = Button.new()
  start_button.name = "StartButton"
  start_button.position = Vector2(71,582)
  start_button.size = Vector2(435,64)
- start_button.text = "Начать испытание   →"
+ start_button.text = "Продолжить"
  start_button.add_theme_font_size_override("font_size",23)
  start_button.add_theme_color_override("font_color",Color("152d30"))
  start_button.add_theme_color_override("font_hover_color",Color("102529"))
@@ -95,62 +93,48 @@ func _build_ui() -> void:
  start_button.add_theme_stylebox_override("focus",_style(Color(0,0,0,0),Color("fff4d0")))
  start_button.pressed.connect(func(): start_requested.emit())
  add_child(start_button)
- map_button = Button.new()
- map_button.name = "MapButton"
- map_button.position = Vector2(553,601)
- map_button.size = Vector2(235,45)
- map_button.text = "←   Карта путешествия"
- map_button.add_theme_font_size_override("font_size",18)
- map_button.add_theme_color_override("font_color",Color("cad7cb"))
- map_button.add_theme_color_override("font_hover_color",Color("fff0c7"))
- for state_name in ["normal","hover","pressed","focus"]:
-  map_button.add_theme_stylebox_override(state_name,StyleBoxEmpty.new())
- map_button.pressed.connect(func(): map_requested.emit())
- add_child(map_button)
- _text("КАЗАХСКАЯ СТЕПЬ  ·  НАЧАЛО XVIII ВЕКА",11,Color("698c86"),Vector2(72,671),Vector2(1000,23),"Footer")
-
 func _refresh() -> void:
  var index := chapter-1
- chapter_label.text = "ГЛАВА %s   /   ПЯТЬ ИСПЫТАНИЙ" % ROMAN[index]
- place_label.text = str(stage.get("place","Зайсан")).to_upper()
+ chapter_label.text = "ИСПЫТАНИЕ %s" % ROMAN[index]
+ place_label.text = str(stage.get("place","Зайсан"))+"  ·  начало XVIII века"
  title_label.text = str(stage.get("title","Первое испытание")).to_upper()
  hook_label.text = stage.get("hook","Защити табун.")
  picture_caption.text = TAGLINES[index]
- difficulty_label.text = "СЛОЖНОСТЬ   " + "◆ ".repeat(chapter) + "◇ ".repeat(5-chapter)
- status_label.text = "ПРОЙДЕНО  ·  ЛУЧШЕЕ ВРЕМЯ %s" % best_time_text if is_completed else "НОВОЕ ИСПЫТАНИЕ  ·  ГЛАВА %s" % ROMAN[index]
- start_button.text = "Пройти ещё раз   →" if is_completed else "Начать испытание   →"
+ difficulty_label.text = "Сложность: %s   ·   %d / 5" % [["начальная","умеренная","высокая","высокая","очень высокая"][index],chapter]
+ status_label.text = "ПРОЙДЕНО  ·  ЛУЧШЕЕ ВРЕМЯ %s" % best_time_text if is_completed else ""
  queue_redraw()
 
 func _draw() -> void:
  var accent: Color = PALETTES[chapter-1]
  draw_rect(Rect2(0,0,1280,720),Color("09252c"))
- for row in range(36):
-  var color_value := Color("163b40").lerp(Color("081d24"),float(row)/35)
-  draw_rect(Rect2(0,row*20,1280,20),color_value)
- # Quiet stepped ornament and edge light frame the image without competing with it.
- draw_rect(Rect2(27,27,1226,666),Color("8b9b77"),false,1)
- draw_line(Vector2(551,95),Vector2(1217,95),Color("466760"),1)
- draw_line(Vector2(71,143),Vector2(506,143),Color("506958"),1)
- for corner in [Vector2(27,27),Vector2(1253,27),Vector2(27,693),Vector2(1253,693)]:
-  var direction := Vector2(1 if corner.x<640 else -1,1 if corner.y<360 else -1)
-  draw_polyline(PackedVector2Array([corner+Vector2(0,direction.y*25),corner,corner+Vector2(direction.x*25,0)]),Color("d9b979"),3)
-  var inset: Vector2 = corner+direction*Vector2(9,9)
-  draw_colored_polygon(PackedVector2Array([inset,inset+Vector2(direction.x*11,0),inset+Vector2(0,direction.y*11)]),Color("967a49"))
- var illustration := Rect2(553,150,663,344)
- draw_rect(Rect2(illustration.position-Vector2(7,7),illustration.size+Vector2(14,14)),Color("031820"))
- draw_texture_rect_region(CHAPTER_COVERS, illustration, cover_region(chapter - 1, illustration.size))
- draw_rect(illustration,Color("c3a46b"),false,2)
- draw_line(Vector2(553,497),Vector2(1216,497),accent,3)
+ var image_box := Rect2(360,0,920,720)
+ draw_texture_rect_region(CHAPTER_COVERS,image_box,cover_region(chapter-1,image_box.size))
+ for column in range(64):
+  var x:=column*12.0
+  var opacity:=1.0-smoothstep(370.0,730.0,x)
+  draw_rect(Rect2(x,0,12,720),Color(0.042,0.114,0.137,opacity))
+ for stripe in range(30):
+  draw_rect(Rect2(525,530+stripe*7,755,7),Color(0.034,0.075,0.089,smoothstep(0,22,stripe)*0.83))
+ draw_rect(Rect2(26,26,1228,668),Color("ab925e"),false,2)
+ for corner in [Vector2(26,26),Vector2(1254,26),Vector2(26,694),Vector2(1254,694)]:
+  var sign_x:=1 if corner.x<640 else -1
+  var sign_y:=1 if corner.y<360 else -1
+  var motif:=PackedVector2Array()
+  for offset in [Vector2(0,39),Vector2(8,39),Vector2(8,18),Vector2(18,18),Vector2(18,8),Vector2(39,8),Vector2(39,0)]:
+   motif.append(corner+offset*Vector2(sign_x,sign_y))
+  draw_polyline(motif,Color("e6ca88"),3)
+ draw_rect(Rect2(71,146,425,2),accent)
+ draw_rect(Rect2(714,632,393,2),Color("c29b60"))
  # Chapter seal is a native, readable overlay rather than text painted into art.
- draw_circle(Vector2(1161,171),32,Color("102f37"))
- draw_arc(Vector2(1161,171),32,0,TAU,40,Color("d6b779"),2)
- draw_circle(Vector2(1161,171),27,Color("254747"))
+ draw_circle(Vector2(1183,91),32,Color("102f37"))
+ draw_arc(Vector2(1183,91),32,0,TAU,40,Color("d6b779"),2)
+ draw_circle(Vector2(1183,91),27,Color("254747"))
  var seal_text: String = ROMAN[chapter-1]
  var font := ThemeDB.fallback_font
  var text_size := font.get_string_size(seal_text,HORIZONTAL_ALIGNMENT_LEFT,-1,22)
- draw_string(font,Vector2(1161-text_size.x/2,179),seal_text,HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color("ffe3a0"))
+ draw_string(font,Vector2(1183-text_size.x/2,99),seal_text,HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color("ffe3a0"))
  for i in range(5):
-  var p := Vector2(1178-i*14,572)
+  var p := Vector2(465+(i-4)*15,497)
   draw_colored_polygon(PackedVector2Array([p+Vector2(0,-4),p+Vector2(4,0),p+Vector2(0,4),p+Vector2(-4,0)]),Color("d4b77e") if i<chapter else Color("3b5556"))
 
 static func cover_region(index: int, target_size: Vector2) -> Rect2:
@@ -169,8 +153,6 @@ func draw_story(node:Node2D,index:int,time:float,first:bool) -> void:
  node.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  scene_art.background(node,time*10,Vector2(1280,720),chapter)
  scene_art.ground(node,0,1280,550,[],[])
- if chapter==1:
-  scene_art.prop(node,"yurt",Vector2(995,550),Vector2(310,230))
  hero_frames.hero_age=chapter
  hero_frames.pose(node,"hero","idle",int(time*4)%6,Vector2(720,550))
  for i in range(20):

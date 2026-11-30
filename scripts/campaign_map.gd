@@ -218,13 +218,14 @@ func _launch() -> void:
  layer.layer = 30
  add_child(layer)
  var loading := preload("res://scripts/ui/chapter_loading.gd").new()
+ loading.chapter_index = selected
  loading.chapter_title = Chapters.CHAPTERS[selected].title
  loading.tip = [
   "Отталкивайся от края, чтобы перепрыгнуть широкую трещину.",
-  "Беги короткими отрезками, чтобы сохранить выносливость.",
+  "Отведи джойстик к краю, чтобы перейти на галоп.",
   "Пропусти стрелу и перепрыгни встречного всадника.",
   "Подойди к лучнику после того, как он выпустит стрелу.",
-  "Одиннадцать обычных попаданий заряжают суперудар."
+  "Особый удар клинком готов снова через четыре секунды."
  ][selected]
  layer.add_child(loading)
  loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -366,24 +367,19 @@ func _chapter_icon(chapter: int, center: Vector2, size_value: float, color: Colo
    draw_arc(Vector2(0,-3),12,0,PI,30,color,3,true)
    draw_line(Vector2(-12,-3),Vector2(-12,-15),color,3,true)
    draw_line(Vector2(12,-3),Vector2(12,-15),color,3,true)
-   for p in [Vector2(-11,-12),Vector2(-7,2),Vector2(7,2),Vector2(11,-12)]:
-    draw_circle(p,1.4,INK)
+   for p in [Vector2(-11,-12),Vector2(-7,2),Vector2(7,2),Vector2(11,-12)]: draw_circle(p,1.4,INK)
   1:
    draw_polyline(PackedVector2Array([Vector2(-20,9),Vector2(-14,-6),Vector2(14,-6),Vector2(20,9)]),color,3,true)
    draw_line(Vector2(-19,0),Vector2(19,0),color,2,true)
-   for x in range(-12,13,6):
-    draw_line(Vector2(x,-9),Vector2(x,8),color,2,true)
+   for x in range(-12,13,6): draw_line(Vector2(x,-9),Vector2(x,8),color,2,true)
    draw_polyline(PackedVector2Array([Vector2(-21,15),Vector2(-10,12),Vector2(0,15),Vector2(10,12),Vector2(21,15)]),color,1.5,true)
   2:
-   for side in [-1,1]:
-    draw_line(Vector2(-18*side,17),Vector2(18*side,-18),color,3,true)
-    draw_colored_polygon(PackedVector2Array([Vector2(20*side,-23),Vector2(18*side,-12),Vector2(12*side,-17)]),color)
+   for side in [-1,1]: draw_line(Vector2(-18*side,17),Vector2(18*side,-18),color,3,true)
   3:
    draw_colored_polygon(PackedVector2Array([Vector2(-19,-15),Vector2(19,-15),Vector2(15,8),Vector2(0,22),Vector2(-15,8)]),color)
    draw_line(Vector2(0,-11),Vector2(0,15),INK,2,true)
   4:
-   for y in [-10,5]:
-    draw_polyline(PackedVector2Array([Vector2(19,y-4),Vector2(4,y-4),Vector2(4,y-10),Vector2(-19,y+2),Vector2(4,y+12),Vector2(4,y+5),Vector2(19,y+5)]),color,2,true)
+   for y in [-10,5]: draw_polyline(PackedVector2Array([Vector2(19,y-4),Vector2(4,y-4),Vector2(4,y-10),Vector2(-19,y+2),Vector2(4,y+12),Vector2(4,y+5),Vector2(19,y+5)]),color,2,true)
  draw_set_transform(Vector2.ZERO)
 
 func _draw_lock(center: Vector2) -> void:
@@ -433,10 +429,7 @@ func _draw() -> void:
    draw_circle(p,48+pulse,Color(1,.84,.46,.10))
    draw_arc(p,47+pulse,0,TAU,72,GOLD,2,true)
    draw_arc(p,52,PI*.14,PI*.86,32,Color(1,.87,.55,.4),1,true)
-   for corner in range(4):
-    var angle := PI*0.25+corner*PI*0.5
-    var edge := p + Vector2(cos(angle),sin(angle))*53.0
-    draw_colored_polygon(PackedVector2Array([edge+Vector2(0,-4),edge+Vector2(4,0),edge+Vector2(0,4),edge+Vector2(-4,0)]),Color("f1ce87"))
+   for corner in range(4): draw_circle(p+Vector2(cos(PI*0.25+corner*PI*0.5),sin(PI*0.25+corner*PI*0.5))*53.0,4,Color("f1ce87"))
   draw_circle(p+Vector2(0,4),37,Color(.06,.17,.12,.33))
   draw_circle(p,37,Color("e4c17d") if available else Color("9baa7d"))
   draw_circle(p,33,Color("244e42") if available else Color("506c50"))

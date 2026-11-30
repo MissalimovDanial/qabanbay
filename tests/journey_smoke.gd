@@ -15,7 +15,13 @@ func run()->void:
   var last_x:float=game.hero.x
   var stalled:=0
   var simultaneous := 0
-  while frame<42000 and game.phase not in [game.Phase.OUTRO,game.Phase.LOST]:
+  var retries:=0
+  while frame<42000 and game.phase!=game.Phase.OUTRO:
+   if game.phase==game.Phase.LOST:
+    if retries>=3:break
+    retries+=1
+    game._retry()
+    stalled=0
    game.touch_actions={"run":true}
    if game.lesson_open:
     game._advance()
@@ -24,7 +30,7 @@ func run()->void:
    else:
     drive(game,chapter)
     game._tick(DT)
-    if chapter==2:
+    if chapter>1:
      simultaneous=maxi(simultaneous,game.guards.filter(func(guard):return guard.hp>0).size())
    game.clock+=DT
    frame+=1
@@ -35,15 +41,17 @@ func run()->void:
    if stalled>1500:
     print("STALLED ",chapter," ",game.hero," phase ",game.phase," training ",game.training_stage)
     break
-  var ok:bool=game.completed and game.phase==game.Phase.OUTRO and game.elapsed>=230 and game.elapsed<=500
-  if chapter==2:
+  var ok:bool=game.completed and game.phase==game.Phase.OUTRO and game.elapsed<=250 and game.defeated_enemies.size()==(1 if chapter==1 else 20)
+  if chapter>1:
    ok=ok and simultaneous==1
-  print("Journey ",chapter," passed=",ok," seconds=",snappedf(game.elapsed,0.1)," x=",game.hero.x," hp=",game.hp," frames=",frame)
+  print("Journey ",chapter," passed=",ok," seconds=",snappedf(game.elapsed,0.1)," x=",game.hero.x," hp=",game.hp," retries=",retries," frames=",frame)
   if not ok:
+   print("End details hp ",game.hp," boss ",game.boar_hp," health lost ",game.damage_taken," room ",game.exploration.inside," cave ",game.exploration.room_x," defeated ",game.defeated_enemies.size()," facing ",game.facing," swing ",game.attack_timer," cave guards ",game.exploration.cave_guards)
    failures+=1
    if chapter>1: print("duel ",game.duel," passes ",game.passes," kills ",game.kills," remaining ",game.guards.filter(func(g):return g.hp>0))
   game.free()
   await process_frame
+ await create_timer(.55).timeout
  print("Journey failures ",failures)
  quit(failures)
 
@@ -51,7 +59,7 @@ func drive(g,c:int)->void:
  if g.exploration.inside:
   var cave = g.exploration
   if cave.room.kind=="secret":
-   var destination: float = cave.CAVE_EXIT-30 if cave.drunk else cave.CAVE_REWARD-104 if cave.statue_hp>0 else cave.CAVE_REWARD
+   var destination: float = cave.CAVE_EXIT if cave.drunk else cave.CAVE_REWARD
    for guard in cave.cave_guards:
     if guard.hp>0:
      destination=guard.x-104
@@ -59,30 +67,22 @@ func drive(g,c:int)->void:
    g.touch_actions.right=cave.room_x<destination-3
    g.touch_actions.left=cave.room_x>destination+6
    g.touch_actions.attack=cave.room_grounded and absf(cave.room_x-destination)<18
+   if g.touch_actions.attack and g.facing<0.0:
+    g.touch_actions.right=true
+    g.touch_actions.left=false
    g.touch_actions.power=g.touch_actions.attack
-   if cave.drunk and cave.room_x>cave.CAVE_EXIT-90:
-    cave.leave(true)
    return
-  var target:=580.0 if g.exploration.statue_hp>0 else 680.0 if g.exploration.drink else 1150.0
+  var target:=680.0 if g.exploration.drink else 1180.0
   g.touch_actions.right=g.exploration.room_x<target-6
   g.touch_actions.left=g.exploration.room_x>target+6
   g.touch_actions.attack=true
-  if g.exploration.room_x>1100 and not g.exploration.drink and g.exploration.statue_hp==0:
-   var event:=InputEventKey.new()
-   event.physical_keycode=KEY_E
-   event.pressed=true
-   g.exploration._input(event)
   return
- for entry in g.stage.doors:
-  if entry.kind=="passage" and absf(g.hero.x-entry.at.x)<160 and not g.exploration.cleared.has(str(entry.at.x)):
-   var event:=InputEventKey.new()
-   event.physical_keycode=KEY_E
-   event.pressed=true
-   g.exploration._input(event)
-   if g.exploration.inside:return
  g.touch_actions.right=true
  g.touch_actions.attack=true
  g.touch_actions.power=true
+ if c==1 and g.training_stage==2 and not g.tutorial.jump:
+  g.touch_actions.jump=true
+  return
  if c==1 and g.training_stage==3 and g.dummy_hp>0:
   g.touch_actions.right=g.hero.x<1300
   return

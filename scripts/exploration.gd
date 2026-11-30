@@ -2,27 +2,35 @@ extends Node2D
 ## Shared touch interactions, safe water recoil and optional healing rooms.
 var game:Node2D
 var interior:Texture2D=preload("res://art/animation/yurt-interior.png")
-const CAVE_ART := preload("res://art/animation/cave-journey.png")
+const CAVE_ART := preload("res://art/animation/limestone-gallery.png")
 const CAVE_WIDTH := 3240.0
-const CAVE_EXIT := 3130.0
+const CAVE_EXIT := 3050.0
 const CAVE_REWARD := 2950.0
 const ROOM_FLOOR := 570.0
 const CAVE_HALL_EDGES := Vector2(1000, 1930)
 var inside:=false
 var room:Dictionary={}
+var collapsing:=false
+var collapse_time:=0.0
+var collapse_x:=0.0
+var collapse_door:Dictionary={}
+var collapse_basin:Dictionary={}
+const CRACK_TIME:=0.14
 var cleared:Dictionary={}
 var room_x:=200.0
 var room_y:=570.0
 var room_vy:=0.0
 var room_grounded := true
+var entry_fall:=false
+var landing_left:=0.0
+var remount_left:=0.0
+const LANDING_TIME:=0.30
+const REMOUNT_TIME:=0.44
 var room_camera_x := 0.0
 var room_jump:=false
 var room_attack_held:=false
 var cave_guards:Array[Dictionary]=[]
 var cave_arrows: Array[Dictionary] = []
-var guard_texture:Texture2D=preload("res://art/animation/infantry.png")
-var cave_archer := preload("res://art/animation/archer.png")
-var statue_hp:=4
 var drink:=false
 var drunk:=false
 var bounce:=0.0
@@ -36,53 +44,42 @@ var message:=""
 
 func setup(owner_game:Node2D)->void:
  game=owner_game
+
 func reset()->void:
+ queue_redraw()
+ collapsing=false
+ entry_fall=false
+ landing_left=0
+ remount_left=0
+ collapse_time=0.0
+ game.route_depths=game.Land.covered_trail(game.stage.get("ravines",[]),game.stage.get("doors",[]))
  inside=false
  bounce=0
  cleared.clear()
  safe=game.hero
  safe_platform=-1
 
-func _input(event:InputEvent)->void:
- if not is_instance_valid(game) or game.paused or game.phase!=game.Phase.EXPLORE:return
- var tap:=false
- var at:=Vector2.ZERO
- if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-  tap=true;at=event.position
- elif event is InputEventScreenTouch and event.pressed:
-  tap=true;at=event.position
- elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_E:
-  tap=true;at=Vector2(-1,-1)
- if not tap:return
- if inside:
-  var world_x := at.x + room_camera_x
-  var exit_x := CAVE_EXIT if room.kind == "secret" else 1180.0
-  if room_x < 200 and (at.x < 0 or world_x < 210):
-   leave(false)
-  elif absf(room_x - exit_x) < 140.0 and (at.x < 0 or absf(world_x - exit_x) < 135.0):
-   if room.kind != "secret" or drunk:
-    leave(true)
-   else:
-    message = "Возьми кумыс из тайника, чтобы открыть выход"
- else:
-  for entry in game.stage.get("doors",[]):
-   if entry.kind == "passage" and absf(game.hero.x-entry.at.x)<170 and absf(game.hero.y-entry.at.y)<100:
-    var box:=Rect2(entry.at-Vector2(game.camera_x+70,game.camera_y+130),Vector2(140,150))
-    if at.x<0 or box.has_point(at):enter(entry);return
-
-func enter(entry:Dictionary, falling := false)->void:
+func enter(entry:Dictionary, falling := false, from_right := false)->void:
+ if entry.kind=="secret" and entry.at.x-340>game.checkpoint_x:
+  game.checkpoint=true
+  game.checkpoint_x=entry.at.x-340
+  game.checkpoint_y=game._floor_at(game.checkpoint_x)
+ queue_redraw()
  inside=true
  room=entry
- room_x=200
+ room_x=1080.0 if from_right else 200.0
  room_y=185.0 if falling else ROOM_FLOOR
  room_vy=300.0 if falling else 0.0
  room_grounded = not falling
+ entry_fall=falling
+ landing_left=0
+ remount_left=0
  room_camera_x = 0.0
  room_jump=false
  room_attack_held=false
  cave_guards.clear()
  cave_arrows.clear()
- if entry.kind=="secret" and not cleared.has(str(entry.at.x)):
+ if entry.kind=="secret" and game.chapter_number!=1 and not cleared.has(str(entry.at.x)):
   var first_x:float=entry.get("guard_start",460.0)
   var second_x := clampf(first_x + float(entry.get("guard_spacing", 440.0)) + 480.0, 1210.0, 1540.0)
   var starts := [first_x, second_x, 2190.0, 2650.0]
@@ -91,33 +88,42 @@ func enter(entry:Dictionary, falling := false)->void:
   for index in range(starts.size()):
    var wildlife: bool = game.chapter_number == 1
    cave_guards.append({"x": starts[index], "zone": zones[index], "gate": gates[index], "hp": (3 if wildlife else 4) if index < 2 else (4 if wildlife else 5), "bow": not wildlife and index == 1, "wildlife": wildlife, "state": "wait", "timer": 0.55, "hit": 0.0, "down": 0.0})
- statue_hp=0 if cleared.has(str(entry.at.x)) else 4
- drink=false
+   var key := "cave_%s_%d" % [entry.at.x,index]
+   if game.defeated_enemies.has(key):
+    cave_guards.back().hp = 0
+    cave_guards.back().down = 3.0
  drunk=cleared.has(str(entry.at.x))
+ drink=not drunk and cave_guards.all(func(g):return g.hp<=0)
  game.attack_timer=0
  game.super_timer=0
  game.air_kick=false
- game._clear_input()
+ if entry.kind!="passage":game._clear_input()
  door_open=0.4
- game.audio.play("gate")
- message="Под землёй · победи соперников, чтобы найти кумыс" if not cave_guards.is_empty() else "Тайник уже открыт · выход справа" if entry.kind=="secret" else "Золотой человек · разбей сувенир копьём"
+ if not falling:game.audio.play("gate")
+ message="Выход справа" if drunk else "Торсык с кумысом · подойди, чтобы выпить" if drink else "Под землёй · победи соперников, чтобы найти кумыс"
 
 func leave(right:bool)->void:
+ queue_redraw()
  inside=false
  var exit_offset:float=room.get("exit_offset",0.0)
  var x:float=room.at.x+(220 if right and room.kind=="passage" else exit_offset if right and exit_offset>0 else -340.0 if room.kind=="secret" and exit_offset>=300.0 else -90)
  game.hero=Vector2(x,game._floor_at(x))
  game.vertical_speed=0
+ game.grounded=true
+ game.facing=1.0 if right else -1.0
+ entry_fall=false
+ landing_left=0
+ remount_left=REMOUNT_TIME if game._is_mounted() else 0.0
  game.air_kick=false
  game.invulnerable=1
- game._clear_input()
+ if room.kind!="passage":game._clear_input()
  game.audio.play("gate")
 
 func _move_in_room(delta: float, movement: float, sprinting: bool) -> void:
  var cavern: bool = room.kind == "secret"
  var jumping: bool = game._held("jump")
- if jumping and not room_jump and room_grounded:
-  room_vy = -650.0
+ if jumping and not room_jump and room_grounded and landing_left<=0 and game.attack_timer<=0:
+  room_vy = -game.CAVE_JUMP
   game.audio.play("jump")
  room_jump = jumping
  room_x = clampf(room_x + movement * (260.0 if sprinting else 185.0) * delta, 90.0, CAVE_EXIT if cavern else 1180.0)
@@ -127,13 +133,44 @@ func _move_in_room(delta: float, movement: float, sprinting: bool) -> void:
  room_grounded = room_vy >= 0.0 and next_y >= ROOM_FLOOR
  room_y = ROOM_FLOOR if room_grounded else next_y
  if room_grounded:
+  if entry_fall:
+   entry_fall=false
+   landing_left=LANDING_TIME
+   game.audio.play("land")
   room_vy = 0.0
 
 func step(dt:float)->bool:
  effect=maxf(0,effect-dt)
  water_flash=maxf(0,water_flash-dt)
  door_open=maxf(0,door_open-dt)
+ landing_left=maxf(0,landing_left-dt)
  queue_redraw()
+ if remount_left>0:
+  remount_left=maxf(0,remount_left-dt)
+  game.elapsed+=dt
+  return true
+ if collapsing:
+  game.elapsed+=dt
+  collapse_time+=dt
+  if collapse_time>=CRACK_TIME:
+   if collapse_basin.covered:
+    collapse_basin.covered=false
+    collapse_basin.span=Vector2(collapse_x-110,collapse_x+116)
+    game.grounded=false
+    game.audio.play("break")
+    game.shake=3
+   game.vertical_speed+=game.GRAVITY*dt
+   game.hero+=Vector2(24*game.facing,game.vertical_speed)*dt
+   if game.hero.y>=game.FLOOR_Y+150:
+    var speed:float=game.vertical_speed
+    collapsing=false
+    enter(collapse_door,true)
+    room_x=clampf(game.hero.x-game.camera_x,170,530)
+    if not cave_guards.is_empty():
+     cave_guards[0].x=clampf(maxf(cave_guards[0].x,room_x+180),cave_guards[0].zone.x,cave_guards[0].zone.y)
+    room_vy=speed
+    door_open=0.24
+  return true
  if inside:
   game.elapsed+=dt
   game.attack_timer=maxf(0,game.attack_timer-dt)
@@ -142,16 +179,16 @@ func step(dt:float)->bool:
   var movement:=float(game._held("right"))-float(game._held("left"))
   var sprinting: bool = game._wants_to_sprint(movement)
   var old_x := room_x
-  _move_in_room(dt, movement, sprinting)
+  _move_in_room(dt, movement*(0.20 if landing_left>0 or entry_fall else 1.0), sprinting)
   if game.phase == game.Phase.LOST:
    return true
   if movement!=0:
    game.facing=signf(movement)
-  if game.attack_timer<=0:
-   if game._held("power") and game.super_hits>=game.SUPER_HITS_REQUIRED:game._attack(true)
+  if game.attack_timer<=0 and landing_left<=0:
+   if game._held("power") and game.super_charge_hits>=game.SUPER_REQUIRED_HITS and room_grounded:game._attack(true)
    elif game._held("attack") and (room_grounded or not room_attack_held):game._attack()
   room_attack_held=game._held("attack")
-  _cave_fight(dt)
+  if not entry_fall and landing_left<=0:_cave_fight(dt)
   _step_cave_arrows(dt)
   if room.kind == "secret":
    room_camera_x = lerpf(room_camera_x, clampf(room_x - 450.0, 0.0, CAVE_WIDTH - 1280.0), minf(1.0, 7.0 * dt))
@@ -159,20 +196,17 @@ func step(dt:float)->bool:
   if game.phase==game.Phase.LOST:return true
   var reward_x := CAVE_REWARD if room.kind == "secret" else 680.0
   var guards_clear:=cave_guards.all(func(g):return g.hp<=0)
-  if guards_clear and statue_hp>0 and absf(room_x-reward_x)<165 and (reward_x-room_x)*game.facing>0 and game.attack_timer<=0.24 and game.attack_timer>=0.06 and not game.swing_hits.has("souvenir"):
-   game.swing_hits.souvenir=true
-   statue_hp-=1
-   effect=0.24
-   game.audio.play("break" if statue_hp==0 else "hit")
-   if statue_hp==0:drink=true;message="Торсык с кумысом · подойди, чтобы выпить"
-  if guards_clear and drink and absf(room_x-reward_x)<55:
+  if room_grounded and guards_clear and drink and absf(room_x-reward_x)<55:
    drink=false;drunk=true
-   game.hp=game.MAX_HP
+   game._start_drink(game.MAX_HP)
    game.heal_timer=0
    cleared[str(room.at.x)]=true
    effect=1.2
-   game.audio.play("heal")
+   game.audio.play("pickup")
    message="Здоровье полностью восстановлено · выход справа"
+  if door_open<=0.0 and room_grounded and movement!=0:
+   if room_x<=104 and movement<0: leave(false)
+   elif room_x>=(CAVE_EXIT-14 if room.kind=="secret" else 1166) and movement>0 and (room.kind!="secret" or guards_clear): leave(true)
   if room_grounded and game.air_kick:
    game.air_kick=false
    game.attack_timer=0
@@ -188,12 +222,33 @@ func step(dt:float)->bool:
   return true
  return false
 
-func after_motion()->void:
- if inside:return
+func after_motion(previous_x:float)->void:
+ if inside or collapsing:return
  for entry in game.stage.get("doors",[]):
-  if entry.kind == "secret" and not cleared.has(str(entry.at.x)) and absf(game.hero.x - entry.at.x) < 218.0 and game.hero.y > maxf(game.FLOOR_Y + 75.0, entry.at.y - 92.0):
-   enter(entry, true)
-   return
+  if entry.kind=="passage":
+   var x:float=entry.at.x
+   var crossed:=maxf(previous_x,game.hero.x)>=x-16 and minf(previous_x,game.hero.x)<=x+16
+   if game.grounded and crossed and not is_equal_approx(previous_x,game.hero.x) and absf(game.hero.y-entry.at.y)<90:
+    enter(entry,false,previous_x>game.hero.x)
+    return
+   continue
+  if entry.kind!="secret" or absf(game.hero.x-entry.at.x)>230.0:continue
+  for basin in game.route_depths:
+   if basin.get("door_x",INF)!=entry.at.x:continue
+   if basin.covered and game.grounded:
+    collapsing=true
+    collapse_time=0.0
+    collapse_x=game.hero.x
+    collapse_door=entry
+    collapse_basin=basin
+    game.attack_timer=0.0
+    game.super_timer=0.0
+    game.vertical_speed=0.0
+    game.audio.play("platform")
+    return
+   if not basin.covered and not cleared.has(str(entry.at.x)) and game.hero.y>game.FLOOR_Y+72:
+    enter(entry,true)
+    return
  if game.grounded:
   safe=game.hero
   safe_platform=-1
@@ -214,23 +269,6 @@ func after_motion()->void:
     game.phase=game.Phase.LOST
     game._show_panel("Отдохни у привала","Перепрыгивай между секциями мостков. Вода отнимает сердце.","К чекпойнту")
    break
- for entry in game.stage.get("doors",[]):
-  if entry.kind=="passage" and not cleared.has(str(entry.at.x)) and game.hero.x>entry.at.x-95 and game.hero.x<entry.at.x+220:
-   game.hero.x=entry.at.x-95
-
-func _label(text:String,p:Vector2,size:int=20,color:=Color("ffe3a0"))->void:
- draw_string(ThemeDB.fallback_font,p,text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
-
-func _prompt(at:Vector2,text:String)->void:
- var p:=Vector2(clampf(at.x,122,1125),at.y)
- var pulse:=sin(game.clock*6)*4
- draw_style_box(game._style(Color("193e40"),Color("dfbd73")),Rect2(p-Vector2(115,95),Vector2(260,47)))
- _label(text,p-Vector2(100,65),17)
- draw_style_box(game._style(Color("fff0cc"),Color("bd9c64")),Rect2(p+Vector2(-7,-25+pulse),Vector2(18,19)))
- draw_line(p+Vector2(-2,-24+pulse),p+Vector2(-2,-40+pulse),Color("fff0cc"),7,true)
- draw_circle(p+Vector2(-2,-40+pulse),3.5,Color("fff0cc"))
- draw_line(p+Vector2(0,-25+pulse),p+Vector2(0,-8+pulse),Color("fff0cc"),5,true)
- draw_arc(p+Vector2(0,-7),14+fposmod(game.clock*13,15),0,TAU,24,Color(1,0.9,0.65,0.5),2)
 
 func _draw()->void:
  if not is_instance_valid(game):return
@@ -239,17 +277,10 @@ func _draw()->void:
   return
  if game.phase not in [game.Phase.EXPLORE,game.Phase.FIGHT]:return
  var offset:=Vector2(game.camera_x,game.camera_y)
- for x in game.stage.get("checkpoints",[]):
-  var p:=Vector2(x,game._floor_at(x))-offset
-  if p.x< -80 or p.x>1360:continue
-  var active:bool=x<=game.checkpoint_x
-  draw_style_box(game._style(Color("464334"),Color("c2ab76")),Rect2(p-Vector2(23,7),Vector2(46,10)))
-  draw_arc(p+Vector2(0,-7),15,PI,TAU,24,Color("76dc9b") if active else Color("db6d54"),5,true)
-  draw_circle(p+Vector2(0,-8),5,Color("bdffd4") if active else Color("ffa38a"))
- for entry in game.stage.get("doors",[]):
-  var p:Vector2=entry.at-offset
-  if p.x< -400 or p.x>1600:continue
-  if entry.kind == "passage" and absf(game.hero.x-entry.at.x)<230 and absf(game.hero.y-entry.at.y)<150:_prompt(p-Vector2(0,65),"Коснись двери · E")
+ if collapsing:
+  _draw_collapse(Vector2(collapse_x,game.FLOOR_Y)-offset)
+  var occlusion:=smoothstep(74,147,game.hero.y-game.FLOOR_Y)
+  if occlusion>0:draw_rect(Rect2(0,0,1280,720),Color(.11,.072,.044,occlusion))
  for lake in game.stage.get("lakes",[]):
   if lake.y<game.camera_x or lake.x>game.camera_x+1280:continue
   var left:float=maxf(-20,lake.x-game.camera_x)
@@ -299,6 +330,23 @@ func _draw()->void:
   game.art.prop(self,"tumbleweed",Vector2.ZERO,Vector2(32,32))
   draw_set_transform(Vector2.ZERO)
 
+func _draw_collapse(origin:Vector2)->void:
+ var fall:=maxf(0.0,collapse_time-CRACK_TIME)
+ for i in range(7):
+  var local_x:float=(i-3)*27.0
+  var base:=origin+Vector2(local_x,0)
+  if fall<=0:
+   if absi(i-3)<=ceili(3*collapse_time/CRACK_TIME):
+    draw_polyline(PackedVector2Array([base,base+Vector2(-4,5),base+Vector2(1,9),base+Vector2(-2,16)]),Color("49301f"),2)
+   continue
+  base+=Vector2(local_x*fall*.46,fall*fall*(650+i%3*125)+fall*(i%4)*22)
+  draw_set_transform(base.round(),fall*(i-3)*.48)
+  var face:=PackedVector2Array([Vector2(-15,0),Vector2(13,0),Vector2(10,11),Vector2(-3,18+i%3*4),Vector2(-14,10)])
+  draw_colored_polygon(face,Color("925c39") if i%2==0 else Color("aa7549"))
+  draw_line(Vector2(-14,1),Vector2(12,1),game.art._grass_color(game.chapter_number),4)
+  draw_rect(Rect2(7,19+fall*21,4,3),Color("a98159"))
+  draw_set_transform(Vector2.ZERO)
+
 func _draw_room()->void:
  var camera := Vector2(room_camera_x, 0)
  var cavern: bool = room.kind == "secret"
@@ -308,59 +356,34 @@ func _draw_room()->void:
    var fleck := Vector2(460+fposmod(index*59+game.clock*(9+index%4),350),170+fposmod(index*39-game.clock*11,345))
    draw_rect(Rect2(fleck.round(),Vector2(2,2)),Color(1.0,0.83,0.53,0.16+0.10*sin(game.clock*2+index)))
  else:
-  draw_texture_rect(CAVE_ART,Rect2(-room_camera_x,0,CAVE_WIDTH,720),false,Color("e9d8c4"))
-  _draw_cave_passage()
-  game.art.cave_mouth(self, Vector2(103.0, ROOM_FLOOR) - camera)
-  game.art.embedded_door(self, Vector2(CAVE_EXIT, ROOM_FLOOR) - camera)
+  # In the panorama the path is centred at 74.5% of its height.
+  draw_texture_rect(CAVE_ART,Rect2(-room_camera_x,0,CAVE_WIDTH,ROOM_FLOOR/.745),false)
+  # Both passage mouths are painted directly into the limestone wall.
  var reward_x := (CAVE_REWARD if cavern else 680.0) - room_camera_x
  for guard in cave_guards:_draw_guard(guard)
  for arrow in cave_arrows:
   game.art.arrow(self, Vector2(arrow.x - room_camera_x, 491), signf(arrow.velocity))
- if statue_hp>0 and cave_guards.all(func(g):return g.hp<=0):
-  game.art.prop(self,"golden_man",Vector2(reward_x+(sin(game.clock*70)*4 if effect>0 else 0),570),Vector2(75,130))
-  for i in range(statue_hp):draw_circle(Vector2(reward_x-30+i*19,423),4,Color("edd080"))
- elif drink:game.art.prop(self,"kumys",Vector2(reward_x,570),Vector2(47,72))
- var clip:="hurt" if game.hp<=0 or game.invulnerable>1.1 and game.invulnerable<1.5 else "kick" if game.attack_timer>0 and game.air_kick else "jump" if not room_grounded else "hurt" if drunk and effect>0 else "super" if game.attack_timer>0 and game.empowered else "attack" if game.attack_timer>0 else "run" if game.stride_moving else "idle"
- var frame:=clampi(int((0.30-game.attack_timer)*20),0,5) if game.attack_timer>0 else int(game.clock*5)%6
- if clip == "run":
-  frame = game._stride_frame()
- elif clip == "jump":
-  frame = game._air_frame(room_vy,650.0)
- if game.hp<=0:
-  if game.death_at<0:game.death_at=game.clock
-  var fall:=clampf((game.clock-game.death_at)/0.8,0,1)
-  game.character_frames.pose(self,"hero","hurt",clampi(int(fall*6),0,5),Vector2(room_x,room_y)-camera,game.facing,Color.WHITE,fall*1.35*game.facing)
+ if drink:
+  game.art.prop(self,"kumys",Vector2(reward_x,570),Vector2(47,72))
+ var foot:=Vector2(room_x,room_y)-camera
+ if entry_fall or landing_left>0:
+  var weight:=clampf((room_y-185.0)/(ROOM_FLOOR-185.0),0,1)
+  var pose:=lerpf(2.0,3.6,weight) if entry_fall else lerpf(4.0,5.999,1.0-landing_left/LANDING_TIME)
+  game._paint_drop(self,foot,pose)
+  if landing_left>0:
+   var t:=1.0-landing_left/LANDING_TIME
+   for i in range(6):
+    var side:float=-1.0 if i%2==0 else 1.0
+    var dust:=foot+Vector2(side*(10+t*(21+i*3)),-4-sin(PI*t)*(4+i%3*4))
+    draw_rect(Rect2(dust.round(),Vector2(3,2)),Color(.72,.61,.45,1-t))
  else:
-  game.character_frames.pose(self,"hero",clip,frame,Vector2(room_x,room_y)-camera,game.facing)
+  game._paint_hero(self,foot,room_grounded,room_vy,game.CAVE_JUMP)
  game._draw_super_strike(self, Vector2(room_x, room_y) - camera, false)
- if drunk and effect>0:
-  game.art.prop(self,"kumys",Vector2(room_x+game.facing*24,478+sin(game.clock*9)*2)-camera,Vector2(22,34))
- draw_style_box(game._style(Color("173d3df2"),Color("dbbd78")),Rect2(326,35,674,68))
- var hall := "ВХОДНОЙ ЗАЛ" if room_x < CAVE_HALL_EDGES.x else "СИНЯЯ ГАЛЕРЕЯ" if room_x < CAVE_HALL_EDGES.y else "ЯНТАРНЫЙ ЗАЛ"
- _label(hall if cavern else "ЮРТА · ПРИВАЛ",Vector2(350,61),16)
- _label(message,Vector2(350,88),18)
- if room_x<260:_prompt(Vector2(95,430),"Назад · E")
- elif cavern and drunk and room_x > CAVE_EXIT - 155.0:
-  _prompt(Vector2(CAVE_EXIT - room_camera_x, 430), "Выход · E")
- elif not cavern and room_x>980:_prompt(Vector2(1180,430),"Выход · E")
  if door_open>0:
-  draw_rect(Rect2(0,0,1280,720),Color(0.10,0.07,0.04,door_open/0.4))
+  var fade:=smoothstep(0,.24 if entry_fall else .40,door_open)
+  draw_rect(Rect2(0,0,1280,720),Color(.11,.072,.044,fade))
  if effect>0 and drunk:
   for i in range(8):draw_circle(Vector2(room_x+sin(i)*35,540-fposmod(game.clock*60+i*17,120))-camera,3,Color("a4eac0"))
-
-func _draw_cave_passage() -> void:
- for guard in cave_guards:
-  if guard.hp <= 0:
-   continue
-  var x: float = guard.gate - room_camera_x
-  if x < -50 or x > 1330:
-   continue
-  for offset in [-18, -6, 6, 18]:
-   draw_rect(Rect2(x + offset - 2, 421, 5, 149), Color("#3c2f2a"))
-   draw_line(Vector2(x + offset, 425), Vector2(x + offset, 567), Color("#ad805a"), 1.5, true)
-  for y in [432, 492, 548]:
-   draw_rect(Rect2(x - 24, y, 48, 7), Color("#806044"))
-   draw_line(Vector2(x - 23, y), Vector2(x + 23, y), Color("#b6906a"), 1.0, true)
 
 func _cave_fight(dt:float)->void:
  var active := -1
@@ -376,34 +399,36 @@ func _cave_fight(dt:float)->void:
  var guard := cave_guards[active]
  room_x = minf(room_x, guard.gate - 22.0)
  var dx: float = room_x - guard.x
+ if guard.state=="wait" and absf(dx)>10:guard.facing=signf(dx)
  guard.moving = false
- if absf(dx) < 350.0:
+ if absf(dx) < 730.0 or guard.state!="wait":
   guard.timer -= dt
   match guard.state:
    "wait":
     var reach := 245.0 if guard.bow else 112.0
     if absf(dx) > reach + 10.0:
-     var next_x := move_toward(guard.x, room_x - signf(dx) * reach, dt * (148.0 if guard.wildlife else 105.0))
-     next_x = clampf(next_x, guard.zone.x, guard.zone.y)
+     var next_x := move_toward(guard.x, room_x - signf(dx) * reach, dt * (255.0 if guard.wildlife else 235.0))
+     next_x = clampf(next_x, maxf(110.0,guard.zone.x-180), guard.zone.y)
      guard.moving = not is_equal_approx(guard.x, next_x)
+     guard.stride = fposmod(float(guard.get("stride",0.0)) + absf(next_x-guard.x)*6.0/88.0,6.0)
      guard.x = next_x
     if absf(dx) < (325.0 if guard.bow else 155.0) and guard.timer <= 0.0:
      guard.state = "windup"
-     guard.timer = 0.72 if guard.bow else 0.60
+     guard.timer = game.BOW_WINDUP if guard.bow else game.MELEE_WINDUP
    "windup":
     if guard.timer <= 0.0:
      guard.state = "strike"
      guard.timer = 0.24
      if guard.bow:
-      var direction := -1.0 if dx < 0.0 else 1.0
+      var direction:float=guard.get("facing",-1.0)
       cave_arrows.append({"x": guard.x + direction * 30.0, "velocity": direction * 360.0, "life": 1.5})
       game.audio.play("bow")
-     elif absf(dx) < 160.0 and room_y > 500.0:
+     elif absf(dx) < 160.0 and dx*float(guard.get("facing",-1.0))>=-12 and room_y > 500.0:
       game._hurt()
    "strike":
     if guard.timer <= 0.0:
      guard.state = "wait"
-     guard.timer = 1.05 if guard.bow else 0.85
+     guard.timer = (0.84 if guard.bow else 0.64)/game.REENGAGE_FACTOR
  if game.phase == game.Phase.LOST:
   return
  var key := "cave_guard_%d" % active
@@ -419,13 +444,18 @@ func _cave_fight(dt:float)->void:
  if not weapon.intersects(body):
   return
  game.swing_hits[key] = true
- game._register_hit()
- guard.hp = maxi(0, guard.hp - game._strike_damage())
+ guard.hp = 0 if game.empowered else maxi(0,guard.hp-1)
  guard.hit = 0.2
+ if guard.hp>0 and guard.state=="windup" and game.elapsed>=float(guard.get("brace_until",0)):
+  guard.state="wait"
+  guard.timer=.16
+  guard.brace_until=game.elapsed+1.15
  game.audio.play("hit")
  if guard.hp == 0:
+  game.defeated_enemies["cave_%s_%d" % [room.at.x,active]] = true
   var count := active + 1
-  message = "Путь открыт · разбей Золотого человека в дальнем зале" if count == cave_guards.size() else "Соперники %d / %d · проход открыт" % [count, cave_guards.size()]
+  drink = count == cave_guards.size()
+  message = "Путь открыт · забери кумыс в дальнем зале" if drink else "Соперники %d / %d · проход открыт" % [count, cave_guards.size()]
 
 func _step_cave_arrows(delta: float) -> void:
  for index in range(cave_arrows.size() - 1, -1, -1):
@@ -443,19 +473,17 @@ func _step_cave_arrows(delta: float) -> void:
 func _draw_guard(guard:Dictionary)->void:
  if guard.hp<=0 and guard.down>1.6:return
  var row:=3 if guard.state=="strike" else 2 if guard.state=="windup" else 1 if guard.get("moving", false) else 0
- var step:=int(game.clock*10)%6
+ var step:=fposmod(game.clock*4.5+guard.gate*0.013,6.0)
+ if guard.hp<=0: step=minf(guard.down*9.0,5.999)
+ elif row==3: step=game.character_frames.action_step(guard.timer,0.24)
+ elif row==2: step=game.character_frames.action_step(guard.timer,game.BOW_WINDUP if guard.bow else game.MELEE_WINDUP)
+ elif row==1: step=guard.get("stride",0.0)
  var p:=Vector2(guard.x - room_camera_x, ROOM_FLOOR)
  if p.x < -120 or p.x > 1400:
   return
- var direction:=1.0 if room_x>=guard.x else -1.0
+ var direction:float=guard.get("facing",-1.0)
  if guard.wildlife:
   var clip := "down" if guard.hp <= 0 else "hurt" if guard.hit > 0 else "windup" if guard.state == "windup" else "run" if guard.get("moving", false) or guard.state == "strike" else "idle"
-  var frame := clampi(int(guard.down * 9.0), 0, 5) if clip == "down" else step
-  game.character_frames.pose(self, "boar", clip, frame, p, direction, Color("ffc2aa") if guard.hit > 0 else Color("bca88d"), 0.0, 0.62)
+  game.character_frames.pose(self, "boar", clip, step, p, direction, Color("ffc2aa") if guard.hit > 0 else Color("bca88d"), 0.0, 0.62)
   return
- var atlas := cave_archer if guard.bow else guard_texture
- var cell:=atlas.get_size()/Vector2(6,4)
- var fall:float=clampf(guard.down/0.7,0,1) if guard.hp<=0 else 0.0
- draw_set_transform(p,fall*direction*1.4,Vector2(direction,1))
- draw_texture_rect_region(atlas,Rect2(-75,-144,150,150),Rect2(Vector2(step,row)*cell,cell),Color("ffb3a0") if guard.hit>0 else Color(1,1,1,1-fall*.7))
- draw_set_transform(Vector2.ZERO)
+ game.CharacterFrames.Cast.guard(self,p,direction,guard.bow,row,step,guard.hit,guard.down,guard.hp<=0,game.CharacterFrames.Cast.HERO_SCALE[game.chapter_number-1],game._army_color())

@@ -14,7 +14,7 @@ Seamless tileable dry semi-desert Kazakh steppe ground material, square1024x1024
 
 {
   "referenced_image_paths": [
-    "../art/animation/hero-held-spear.png"
+    "C:/Users/amiss/OneDrive/Документы/qabanbay-main/Qabanbay-School/art/animation/hero-held-spear.png"
   ],
   "transparent_background": true,
   "prompt": "Transform the referenced young Kazakh hero into his adult age around 25 to 35: taller balanced heroic proportions, lean athletic shoulders, recognizable dark eyes and black hair, small black moustache, confident kind face. Same identity and clothing, beautifully refined readable original game character. Use EXACTLY SIX columns by SIX rows, square1536x1536, each256x256 cell, every whole-body pose fully inside its own cell, consistent scale and proportions, boots at cell y240, opaque crisp polished pixel-art sprites on fully alpha-zero transparent background. Row1 six subtle idle breathing poses. Row2 six coherent running strides. Row3 six jump stages crouch/takeoff/ascent/apex/descent/landing. Row4 six two-handed spear thrust stages anticipation/extend/full thrust/retract/guard. Row5 six hurt and recover poses. Row6 six powerful sweeping spear attack poses. ONE spear in the hands in each pose, never an extra spear on the back. No grids, labels, shadows, backgrounds, effects, detached body parts. Preserve teal-gold Kazakh coat, brown boots and fur brim hat from reference."
@@ -24,7 +24,7 @@ Seamless tileable dry semi-desert Kazakh steppe ground material, square1024x1024
 
 {
   "referenced_image_paths": [
-    "../art/animation/hero-held-spear.png"
+    "C:/Users/amiss/OneDrive/Документы/qabanbay-main/Qabanbay-School/art/animation/hero-held-spear.png"
   ],
   "transparent_background": true,
   "prompt": "Transform the referenced Kazakh hero into his experienced veteran age around 40 to 50: strong adult build, recognizable dark eyes and black hair with subtle gray temples, dignified black moustache and short trimmed beard, calm expressive warrior face. Same identity, teal coat with richer gold embroidery and warm fur hat; no crown or modern armor. Beautify original design, smooth consistent animation. Use EXACTLY SIX columns by SIX rows, square1536x1536, each256x256 cell, every whole-body pose fully inside its own cell, consistent scale and proportions, boots at cell y240, opaque crisp polished pixel-art sprites on fully alpha-zero transparent background. Row1 six subtle idle breathing poses. Row2 six coherent running strides. Row3 six jump stages crouch/takeoff/ascent/apex/descent/landing. Row4 six two-handed spear thrust stages anticipation/extend/full thrust/retract/guard. Row5 six hurt and recover poses. Row6 six powerful sweeping spear attack poses. ONE spear in the hands in each pose, never an extra spear on the back. No grids, labels, shadows, backgrounds, effects, detached body parts. Preserve teal-gold Kazakh coat, brown boots and fur brim hat from reference."

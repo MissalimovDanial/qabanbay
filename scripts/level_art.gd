@@ -52,20 +52,17 @@ static var prepared: Dictionary = {}
 var use_baked:=true
 const Land=preload("res://scripts/landform.gd")
 var landscape_chapter := 1
-const DRY_PANORAMA := preload("res://art/animation/ayagoz-ridges.png")
-const ZAYSAN_PANORAMA := preload("res://art/animation/zaysan-aul.png")
-const ZAYSAN_TERRAIN := preload("res://art/animation/zaysan-trail-bank.png")
+const BATTLE_PANORAMAS := preload("res://art/animation/steppe-horizons.png")
+const ZAYSAN_PANORAMA := preload("res://art/animation/zaysan-highlands.png")
 const ZAYSAN_WILLOW := preload("res://art/animation/zaysan-willow.png")
-const LAKESIDE_REEDS := preload("res://art/animation/lakeside-reeds.png")
 const CAVE_MOUTH := preload("res://art/animation/cave-sinkhole-mouth.png")
-const MEADOW_PANORAMA := preload("res://art/animation/ayagoz-meadow.png")
-const MEADOW_TERRAIN := preload("res://art/animation/ayagoz-terrain.png")
+const RIVER_PANORAMAS := preload("res://art/animation/ayagoz-river-road.png")
 
 func _is_meadow(chapter: int) -> bool:
  return chapter <= 3
 
 func _surface_texture(chapter: int) -> Texture2D:
- return ZAYSAN_TERRAIN if chapter == 1 else MEADOW_TERRAIN if _is_meadow(chapter) else SURFACE_TEXTURE
+ return preload("res://art/animation/trail-strata.png")
 
 func _grass_color(chapter: int) -> Color:
  if chapter == 1:
@@ -146,17 +143,22 @@ func sprite(node: Node2D, name: String, at: Vector2, scale_factor: float, direct
 
 func prop(node: CanvasItem, name: String, at: Vector2, size: Vector2, tint := Color.WHITE) -> void:
  if not Engine.is_editor_hint() and (at.x+size.x*0.6< -80 or at.x-size.x*0.6>node.get_viewport_rect().size.x+80):return
+ if name in ["tree","dead_tree"]:
+  var species:=clampi(landscape_chapter-1,0,4)
+  var extent:=roundf(maxf(size.x,size.y)*[1.22,1.13,1.12,1.07,0.86][species])
+  var foot:=at.round()+Vector2(0,4)
+  node.draw_texture_rect_region(preload("res://art/animation/trees-by-chapter.png"),Rect2(foot-Vector2(extent/2,extent),Vector2.ONE*extent),Rect2(species*256,0,256,256),tint*_light_tint(landscape_chapter))
+  return
  if name == "steppe_bloom":
   _steppe_bloom(node, at, size)
   return
  if name in ["grass_tuft","reeds"]:
-  for i in range(7):
-   var x:=at.x+(i-3)*size.x/9
-   var h:=size.y*(0.35+0.08*(i*3%5))
-   var grass := _grass_color(landscape_chapter)
-   node.draw_polyline(PackedVector2Array([Vector2(x,at.y+2),Vector2(x+(i%3-1)*3,at.y-h*.6),Vector2(x+(i%3-1)*7,at.y-h)]),grass.darkened(0.14) if i%2 else grass.lightened(0.14),1.5,true)
+  var clump:Texture2D=_asset(name).texture
+  var height:=minf(size.y,48.0 if name=="reeds" else 23.0)
+  var width:=minf(size.x,height*clump.get_width()/clump.get_height())
+  node.draw_texture_rect(clump,Rect2(at.round()+Vector2(-width*0.5,3-height),Vector2(width,height)),false,_light_tint(landscape_chapter))
   return
- var asset := _asset("willow" if name=="tree" else name)
+ var asset := _asset(name)
  var grounded := name in ["practice_dummy","rock", "yurt", "tree", "dead_tree","secret_door","golden_man","kumys","reeds", "grass_tuft", "fence", "banner"] or (name == "crate" and size.x >= 40)
  var embed := 7.0 if name in ["tree", "dead_tree","reeds"] else 4.0
  var surface := at.round()
@@ -204,42 +206,55 @@ func supply(node: Node2D, at: Vector2, time: float) -> void:
  shape.append(shape[0])
  node.draw_polyline(shape, Color("#ffe4a8"), 2, true)
 
-func background(node:Node2D,camera:float,size:Vector2,chapter:int=1)->void:
+func background(node:Node2D,camera:float,size:Vector2,chapter:int=1,length:float=26000.0)->void:
  landscape_chapter=chapter
- var tex := ZAYSAN_PANORAMA if chapter == 1 else MEADOW_PANORAMA if _is_meadow(chapter) else DRY_PANORAMA
- var tint := _light_tint(chapter)
- var tile:=2400.0
- var scroll:=camera*0.12 + (660.0 if chapter==1 else 0.0)
- var painted_height := tex.get_height()*(0.93 if chapter==1 else 1.0)
- for i in range(floori(scroll/tile),ceili((size.x+scroll)/tile)):
-  var x:=i*tile-scroll
-  node.draw_set_transform(Vector2(x+(tile if i%2!=0 else 0),0),0,Vector2(-1 if i%2!=0 else 1,1))
-  node.draw_texture_rect_region(tex,Rect2(0,-10,tile,570),Rect2(0,0,tex.get_width(),painted_height),tint)
-  # Continue the same bottom edge behind water and the terrain cutaway.
-  node.draw_texture_rect_region(tex,Rect2(0,560,tile,340),Rect2(0,painted_height-1,tex.get_width(),1),tint)
+ var tex:Texture2D=ZAYSAN_PANORAMA if chapter==1 else RIVER_PANORAMAS if chapter<=3 else BATTLE_PANORAMAS
+ var rows:=1 if chapter==1 else 2 if chapter<=3 else 3
+ var row:=0 if chapter==1 else chapter-2 if chapter<=3 else chapter-3
+ var band_height:=float(tex.get_height())/rows
+ var viewport_w:=1280.0
+ var origin:=0.0
+ if Engine.is_editor_hint() and size.x>viewport_w:
+  var editor_view:Rect2=node.get_global_transform_with_canvas().affine_inverse()*node.get_viewport_rect()
+  origin=editor_view.position.x
+  viewport_w=maxf(1,editor_view.size.x)
+  camera=origin
+ var crop_w:=minf(tex.get_width()*0.80,band_height*viewport_w/552.0)
+ var crop_h:=crop_w*552.0/viewport_w
+ var t:=clampf(camera/maxf(1.0,length-viewport_w),0.0,1.0)
+ var source:=Rect2((tex.get_width()-crop_w)*t,(row+1)*band_height-crop_h,crop_w,crop_h)
+ node.draw_texture_rect_region(tex,Rect2(origin,0,viewport_w,552),source,_light_tint(chapter))
+ node.draw_rect(Rect2(0,552,size.x,720),Color("655644"))
+
+func yurt_foot(world_x:float,camera:float) -> Vector2:
+ return Vector2(world_x-camera,550.0)
+
+func settlement(node: Node2D, camera: float, layout: Dictionary) -> void:
+ if landscape_chapter==1:
+  for marker in layout.get("decor",[]):
+   if marker.name=="yurt":
+    var foot:=Vector2(marker.at.x-roundf(camera*0.66),552)
+    prop(node,"yurt",foot,Vector2(163,107),Color("e5dbc2"))
+ for door in layout.get("doors",[]):
+  if door.kind=="passage":
+   prop(node,"yurt",yurt_foot(door.at.x,camera),Vector2(247,176),Color("f2e8db"))
+
+func cairn(node:Node2D, base:Vector2, visited:bool, time:float) -> void:
+ var p:=base.round()
+ node.draw_set_transform(p,0,Vector2.ONE)
+ node.draw_rect(Rect2(-19,-1,38,4),Color("504839"))
+ for stone in [Rect2(-17,-8,19,9),Rect2(1,-9,16,10),Rect2(-11,-15,23,8),Rect2(-6,-20,14,6)]:
+  node.draw_colored_polygon(PackedVector2Array([stone.position+Vector2(3,0),Vector2(stone.end.x-2,stone.position.y),stone.end-Vector2(0,2),stone.end-Vector2(4,0),Vector2(stone.position.x+1,stone.end.y),stone.position+Vector2(0,4)]),Color("827965"))
+  node.draw_rect(Rect2(stone.position+Vector2(3,1),Vector2(stone.size.x-7,2)),Color("c0b199"))
+ node.draw_line(Vector2(0,-17),Vector2(2,-39),Color("66523c"),3)
+ var flutter:=roundf(2*sin(time*3.5+p.x*.017))
+ var tip:=Vector2(22,-32+flutter) if visited else Vector2(7,-20)
+ node.draw_colored_polygon(PackedVector2Array([Vector2(2,-37),Vector2(11,-35),tip,tip+Vector2(-3,4),Vector2(2,-32)]),Color("58b5b2") if visited else Color("b9aa89"))
  node.draw_set_transform(Vector2.ZERO)
- for i in range(int(size.x/160)+2):
-  var wx:float=floor(camera*0.45/160)*160+i*160
-  var x:=wx-camera*0.45
-  node.draw_line(Vector2(x,546),Vector2(x+8,539),_grass_color(chapter)*tint,1.5)
 
 func lakeside(node: Node2D, lakes: Array, camera: float, time: float) -> void:
- if landscape_chapter==1:
-  return # The Zaysan panorama already contains the full lake.
- for area in lakes:
-  var lake: Rect2 = area
-  if not Engine.is_editor_hint() and (lake.end.x<camera or lake.position.x>camera+node.get_viewport_rect().size.x):
-   continue
-  var p := lake.position-Vector2(camera,0)
-  var width := lake.size.x
-  var h := lake.size.y
-  var tex_size := LAKESIDE_REEDS.get_size()
-  node.draw_texture_rect_region(LAKESIDE_REEDS,Rect2(p,lake.size),Rect2(0,tex_size.y*.24,tex_size.x,tex_size.y*.70),_light_tint(landscape_chapter))
-  for i in range(18):
-   var fraction := 0.23+float(i*17%35)/65.0
-   var x := p.x+width*fraction
-   var y := p.y+h*(0.33+float(i*23%29)/100.0)+sin(time*1.7+i)*2
-   node.draw_rect(Rect2(roundf(x),roundf(y),17+i%6*8,1),Color(0.76,0.91,0.90,0.12+0.09*sin(time+i)))
+ # Water is painted into the landscape at its natural horizon.
+ pass
 
 func _main_shape(image: Image) -> Image:
  image.convert(Image.FORMAT_RGBA8)
@@ -310,13 +325,13 @@ func scenic_rock(node: Node2D, rect: Rect2, camera: float, floor_y: float) -> vo
 
 var terrain_camera := 0.0
 
-func ground(node:Node2D,camera:float,width:float,floor_y:float,gaps:Array=[],ravines:Array=[])->void:
+func ground(node:Node2D,camera:float,width:float,floor_y:float,gaps:Array=[],ravines:Array=[],doors:Array=[])->void:
  terrain_camera=camera
  var land:=ravines.duplicate()
  if land.is_empty():
   for gap in gaps:land.append({"span":gap,"depth":175.0})
  for r in land:
-  if r.span.y>=camera-120 and r.span.x<=camera+width+120 and r.depth>0 and not r.get("water",false):
+  if not r.get("covered",false) and r.span.y>=camera-120 and r.span.x<=camera+width+120 and r.depth>0 and not r.get("water",false):
    ravine(node,r.span,camera,floor_y,r.depth)
  var points:=PackedVector2Array()
  var uvs:=PackedVector2Array()
@@ -334,17 +349,24 @@ func ground(node:Node2D,camera:float,width:float,floor_y:float,gaps:Array=[],rav
  var soil_tint := Color("#967d66") if _is_meadow(landscape_chapter) else Color.WHITE
  node.draw_colored_polygon(points,soil_tint*tint,uvs,preload("res://art/animation/sand-ground.png"))
  _surface_strip(node,camera,width,floor_y,land)
- for r in land:
-  if r.depth < 85 or r.span.y < camera or r.span.x > camera+width:
-   continue
-  for bank in [0.29, 0.71]:
-   var x := lerpf(r.span.x,r.span.y,bank)
-   _thorn_cluster(node,Vector2(x-camera,Land.surface(x,land,floor_y)),0.74,false)
-
+ # World-anchored clusters follow the same contour as the playable trail.
+ for tile in range(floori(camera/54.0), ceili((camera+width)/54.0)):
+  var wx := float(tile*54+_grain(tile,landscape_chapter)%21)
+  var y := Land.surface(wx,land,floor_y)
+  if y>9000:continue
+  var p:=Vector2(roundf(wx-camera),roundf(y)+3)
+  var grass:=_grass_color(landscape_chapter)
+  if landscape_chapter<=2:
+   for blade in range(3):
+    node.draw_rect(Rect2(p+Vector2(blade*4,-4-blade%2*3),Vector2(2,5+blade%2*3)),grass.darkened(.18))
+   if landscape_chapter==1 and tile%5==0:
+    node.draw_rect(Rect2(p-Vector2(1,7),Vector2(4,3)),Color("f5dca2"))
+  else:
+   var vein:=p+Vector2(0,18+_grain(tile,4)%32)
+   node.draw_line(vein,vein+Vector2(12+tile%6,-3),grass.darkened(.37),2)
 # Cached world chunks keep UVs and cracks fixed while the camera moves.
 # Every strip vertex follows the SAME support curve used by actor collisions.
 var _surface_meshes:Dictionary={}
-const SURFACE_TEXTURE=preload("res://art/animation/steppe-terrain-strip.png")
 func _light_tint(chapter: int) -> Color:
  match chapter:
   3: return Color("#d4e2e4")
@@ -354,7 +376,7 @@ func _light_tint(chapter: int) -> Color:
 
 func _surface_strip(node:Node2D,camera:float,width:float,floor_y:float,land:Array)->void:
  var signature:=hash([land,landscape_chapter])
- var lip := 115.0 if landscape_chapter==1 else 85.0
+ var lip := 1.0
  for chunk in range(floori(camera/1920),ceili((camera+width)/1920)):
   var key:=str(signature)+":"+str(chunk)
   if not _surface_meshes.has(key):
@@ -412,12 +434,13 @@ func ravine(node:Node2D,span:Vector2,camera:float,floor_y:float,depth:float=175)
     var t:=float(step+(1 if corner%2==1 else 0))/count
     var x:=lerpf(span.x,span.y,t)
     var lower:=corner>=2
-    var y:=Land.surface(x,land,floor_y)+7 if lower else floor_y+2+9*sin(t*PI)
+    var surface:=Land.surface(x,land,floor_y)
+    var y:=surface+7 if lower else floor_y-2.0
     vertices.append(Vector3(x,y,0))
     var u:=fposmod(x/960,2.0)
-    var top := 0.38 if landscape_chapter==1 else 0.30
+    var top := 0.16 if landscape_chapter==1 else 0.21
     uvs.append(Vector2(u if u<=1 else 2-u,top+clampf((y-floor_y)/depth,0,1)*(0.98-top)))
-    colors.append(Color("66513a") if lower else Color("a08c74"))
+    colors.append(Color("805438") if lower else Color("d5aa74"))
    indices.append_array(PackedInt32Array([index,index+1,index+2,index+2,index+1,index+3]))
   var arrays:=[]
   arrays.resize(Mesh.ARRAY_MAX)
@@ -506,25 +529,8 @@ func cave_mouth(node: CanvasItem, at: Vector2) -> void:
  var tint := Color("bdad93") if _is_meadow(landscape_chapter) else Color("e1cba9")
  node.draw_texture_rect(CAVE_MOUTH,Rect2(at-size*Vector2(0.5,0.78),size),false,tint*_light_tint(landscape_chapter))
 
-func spikes(node:Node2D,span:Vector2,camera:float,floor_y:float)->void:
- if not Engine.is_editor_hint() and (span.y<camera-50 or span.x>camera+1330):return
- var count := maxi(1, ceili((span.y-span.x)/29.0))
- for index in range(count):
-  var x := lerpf(span.x, span.y, (index+0.5)/count)
-  _thorn_cluster(node,Vector2(x-camera,floor_y),0.82+0.11*(index%3),true)
-
-func _thorn_cluster(node: Node2D, at: Vector2, size_factor: float, on_trail: bool) -> void:
- var p := at.round()+Vector2(0,3)
- var wood := Color("703f40") if on_trail else Color("72564b")
- var tip_color := Color("f1a177") if on_trail else Color("b89772")
- for index in range(6):
-  var dx := float(index * 9 - 22)
-  var branch := p + Vector2(dx,-18-index%3*8)*size_factor
-  var bend := p + Vector2(dx*0.36,-11)*size_factor
-  node.draw_polyline(PackedVector2Array([p+Vector2(dx*0.31,0),bend,branch]),wood,3)
-  var thorn := branch.lerp(bend,0.38)
-  node.draw_colored_polygon(PackedVector2Array([thorn,thorn+Vector2(signf(dx)*10,-6)*size_factor,thorn+Vector2(-2,3)*size_factor]),tip_color)
-  node.draw_rect(Rect2(branch-Vector2(1,2),Vector2(3,4)),tip_color)
+func spikes(_node:Node2D,_span:Vector2,_camera:float,_floor_y:float)->void:
+ pass
 
 func asyk(node: CanvasItem, p: Vector2, variant: int) -> void:
  if not Engine.is_editor_hint() and (p.x < -30 or p.x > node.get_viewport_rect().size.x + 30):
@@ -537,8 +543,8 @@ func asyk(node: CanvasItem, p: Vector2, variant: int) -> void:
  node.draw_line(at + Vector2(4, -3), at + Vector2(9, -5), Color("f0dec2"), 2)
  node.draw_rect(Rect2(at + Vector2(-3, 1), Vector2(8, 3)), Color("846854"))
 
-func arrow(node:Node2D,p:Vector2,dir:float) -> void:
- node.draw_set_transform(p,0,Vector2(dir,1))
+func arrow(node:Node2D,p:Vector2,dir:float,tilt:=0.0) -> void:
+ node.draw_set_transform(p,tilt,Vector2(dir,1))
  node.draw_line(Vector2(-40,1),Vector2(3,1),Color("4e3528"),3)
  node.draw_line(Vector2(-39,0),Vector2(3,0),Color("c8a271"),1)
  node.draw_colored_polygon(PackedVector2Array([Vector2(10,0),Vector2(0,-4),Vector2(2,0),Vector2(0,4)]),Color("b7c7c1"))

@@ -1,7 +1,25 @@
 @tool
 extends RefCounted
+static func covered_trail(ravines:Array, doors:Array)->Array:
+ var trail:=ravines.duplicate(true)
+ for door in doors:
+  if door.kind!="secret":continue
+  var x:float=door.at.x
+  var basin:Dictionary={}
+  for candidate in trail:
+   if candidate.depth>0 and not candidate.get("water",false) and x>=candidate.span.x and x<=candidate.span.y:
+    basin=candidate
+    break
+  if basin.is_empty():
+   basin={"span":Vector2(x-300,x+300),"depth":230.0}
+   trail.append(basin)
+  basin.covered=true
+  basin.door_x=x
+ return trail
+
 static func surface(x:float,ravines:Array,base:float=550.0)->float:
  for r in ravines:
+  if r.get("covered",false):continue
   var a:float=r.span.x
   var b:float=r.span.y
   if r.depth<=0:

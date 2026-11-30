@@ -1,7 +1,7 @@
 extends SceneTree
 func _initialize()->void:call_deferred("run")
 func run()->void:
- var g=load("res://scenes/main.tscn").instantiate()
+ var g=load("res://scenes/level_two.tscn").instantiate()
  root.add_child(g)
  g.set_physics_process(false)
  g._restart(false)
@@ -17,18 +17,25 @@ func run()->void:
  g.hero=Vector2(2600,440)
  g.grounded=false
  g._attack()
- assert(g.air_kick,"Air attack selects downward kick")
- assert(g._weapon_rect().position.y>=g.hero.y-6)
- assert(not g._weapon_rect().has_point(g.hero+Vector2(130,0)),"Kick does not use the spear's forward range")
+ g.super_charge_hits=g.SUPER_REQUIRED_HITS
+ g._attack(true)
+ assert(not g.air_kick and g.attack_timer==0 and g.super_delay==0,"Both attacks require firm ground")
+ g.hero=Vector2(2570,550)
+ g.grounded=true
+ g.vertical_speed=0
+ g.facing=1
+ g._attack()
  var hp:int=enemy.hp
  g.attack_timer=0.15
  g._resolve_attack()
  g._resolve_attack()
- assert(enemy.hp==hp-1,"Enemy underneath takes exactly one hit per kick")
- g.grounded=true
+ assert(enemy.hp==hp-1,"A spear strike registers once")
  g.attack_timer=0
- g._attack()
- assert(not g.air_kick,"Ground attack still uses spear")
+ g.super_charge_hits=g.SUPER_REQUIRED_HITS
+ g._attack(true)
+ g.attack_timer=0.1
+ g._resolve_attack()
+ assert(enemy.hp==0 and g.super_charge_hits==0,"A fresh super defeats a regular rider")
  g.free()
- print("Downward kick, one-hit registration, ground spear, no small pits and no branch balls passed")
+ print("Airborne attacks blocked, ground hit registers once, super defeats a rider")
  quit()
