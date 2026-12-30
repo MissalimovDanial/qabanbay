@@ -4,7 +4,7 @@ func _process(_dt:float)->void:
  if Engine.is_editor_hint():queue_redraw()
 func _draw()->void:
  if not Engine.is_editor_hint():return
- draw_texture_rect(preload("res://art/animation/journey-map.png"),Rect2(38,129,872,533),false)
+ draw_texture_rect(preload("res://art/animation/steppe-atlas.png"),Rect2(46,129,838,542),false)
  var previous:Vector2=Vector2.ZERO
  for point in get_children():
   if previous!=Vector2.ZERO:draw_line(previous,point.position,Color("fff1b8"),4)

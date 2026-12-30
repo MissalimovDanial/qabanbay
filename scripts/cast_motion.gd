@@ -4,7 +4,7 @@ extends RefCounted
 const SIZE := 192
 const SOLE := Vector2(96,184)
 const HERO_SCALE := [0.79,1.0,1.0,1.08,1.08]
-const HERO_ROWS := {"idle":0,"run":1,"dodge":1,"jump":2,"land":2,"kick":2,"attack":3,"hurt":4,"super":5}
+const HERO_ROWS := {"idle":0,"walk":1,"run":1,"dodge":1,"jump":2,"land":2,"kick":2,"attack":3,"hurt":4,"super":5}
 const ELDER_ROWS := {"idle":0,"talk":1,"point":2,"bless":2}
 const BOAR_ROWS := {"idle":0,"run":1,"windup":2,"recover":2,"hurt":3,"down":3}
 static var sheets:Dictionary={}
@@ -15,9 +15,12 @@ static func sheet(actor:String)->Texture2D:
  return sheets[actor]
 
 static func paint(canvas:CanvasItem,actor:String,row:int,phase:float,foot:Vector2,facing:float,factor:float=1.0,tint:=Color.WHITE,angle:=0.0)->void:
+ if not is_instance_valid(canvas): return
+ var texture:=sheet(actor)
+ if not is_instance_valid(texture) or not foot.is_finite(): return
  var column:=posmod(floori(phase*2.0),12)
  canvas.draw_set_transform(foot.round(),angle,Vector2(facing*factor,factor))
- canvas.draw_texture_rect_region(sheet(actor),Rect2(-SOLE,Vector2.ONE*SIZE),Rect2(column*SIZE,row*SIZE,SIZE,SIZE),tint)
+ canvas.draw_texture_rect_region(texture,Rect2(-SOLE,Vector2.ONE*SIZE),Rect2(column*SIZE,row*SIZE,SIZE,SIZE),tint)
  canvas.draw_set_transform(Vector2.ZERO)
 
 static func hero_name(chapter:int)->String:

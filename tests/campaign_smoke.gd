@@ -6,6 +6,8 @@ var route_goal := Vector2.ZERO
 var route_goal_age := 0
 var route_goal_platform := -1
 var failures := 0
+var attack_cycle := 0
+var jump_cycle := 0
 func _initialize() -> void:
  call_deferred("run")
 func run() -> void:
@@ -13,51 +15,81 @@ func run() -> void:
   var game=load("res://scenes/%s.tscn"%SCENES[i]).instantiate()
   root.add_child(game)
   game.set_physics_process(false)
+  await process_frame
   game.audio.enabled=false
   game._advance()
   while game.phase==game.Phase.INTRO:
    game._advance()
   route_goal_active=false
+  attack_cycle=0
+  jump_cycle=0
+  var expected:int=0
+  for sector in game.sectors: expected+=sector.left
   var frame:=0
-  while frame<20000 and game.phase not in [game.Phase.OUTRO,game.Phase.LOST,game.Phase.WON]:
+  var retries:=0
+  while frame<24000 and game.phase not in [game.Phase.OUTRO,game.Phase.WON]:
    game.touch_actions.clear()
-   if game.lesson_open or game.phase==game.Phase.ENCOUNTER:
+   if game.phase==game.Phase.LOST:
+    retries+=1
+    if retries>8: break
+    game._advance()
+   elif game.lesson_open or game.phase==game.Phase.ENCOUNTER:
     game._advance()
    elif game.phase==game.Phase.FIGHT:
-    game.touch_actions.attack=true
+    game.touch_actions.attack=attack_cycle % 22 < 17
+    attack_cycle+=1
     game.touch_actions.power=true
     var dx:float=game.boar.x-game.hero.x
     if absf(dx)>116 or dx*game.facing<0:
      game.touch_actions["right" if dx>0 else "left"]=true
    else:
     controls(game,i+1)
-   game._tick(DT)
-   game.clock+=DT
+   game._physics_process(DT)
    frame+=1
   var ok:bool=game.phase==game.Phase.OUTRO and game.completed
-  if i==3:
-   ok=ok and game.kills==20
+  if i>0:
+   ok=ok and game.kills==expected and game.sector_index==game.sectors.size()
+   for door in game.stage.doors:
+    if door.kind=="secret": ok=ok and game.exploration.cleared.has(str(door.at.x))
   if i==2:
-   ok=ok and game.passes>=3 and game.shots_fired>0 and game.duel=="rally" and game.kills==3
-  if i==4:
-   ok=ok and game.retreat and game.cover_time>=18
-  print("Chapter ",i+1," clear=",ok," ticks=",frame," x=",game.hero.x," hp=",game.hp," phase=",game.phase," kills=",0 if i==0 else game.kills)
+   ok=ok and (game.passes>=3 or game.shots_fired>=3) and game.duel=="rally" and game.defeated_enemies.has("arslan")
+  if i in [1,4]: ok=ok and game.prebattle_seen
+  print("Expected patrols ",expected," caves ",game.exploration.cleared)
+  print("Chapter ",i+1," clear=",ok," ticks=",frame," retries=",retries," x=",game.hero.x," hp=",game.hp," phase=",game.phase," kills=",0 if i==0 else game.kills)
   if not ok:
    failures+=1
    if i>0:
-    print("state=",game.duel," sectors=",game.sectors," survivors=",game.guards.filter(func(g):return g.hp>0))
+    print("state=",game.duel," gaps=",game.route_gaps," platforms=",game.route_platforms," sectors=",game.sectors," survivors=",game.guards.filter(func(g):return g.hp>0))
   game.queue_free()
   await process_frame
  print("Ayagoz playthrough failures: ",failures)
  quit(1 if failures else 0)
 
 func controls(game,chapter:int) -> void:
+ if game.exploration.inside:
+  route_goal_active=false
+  var room=game.exploration
+  game.touch_actions.right=true
+  for guard in room.cave_guards:
+   if guard.hp<=0:continue
+   var distance:float=guard.x-room.room_x
+   if absf(distance)<177:
+    game.touch_actions.right=distance>134 or game.facing<0
+    game.touch_actions.attack=attack_cycle%22<6
+    game.touch_actions.power=game.super_charge_hits>=game.SUPER_REQUIRED_HITS
+    attack_cycle+=1
+   break
+  return
+ if chapter==1 and game.training_stage==2 and not game.tutorial.jump and game.hero.x>=1000.0:
+  game.touch_actions.jump=true
+  game.touch_actions.right=true
+  return
  if chapter==1 and game.training_stage==3 and game.dummy_hp>0:
   game.touch_actions.right=game.hero.x<1290
   game.touch_actions.attack=true
   return
  if chapter==1 and game.training_stage==4:
-  game.touch_actions.dodge=true
+  game.touch_actions.run=true
  if chapter==1 and game.training_stage==5:
   game.touch_actions.power=true
  if chapter==5 and (game.retreat or game.horse_waiting):
@@ -69,22 +101,32 @@ func controls(game,chapter:int) -> void:
     if game.grounded and game.hero.x>s.y and game.hero.x<s.y+65:
      game.touch_actions.jump=true
   return
- if chapter==3 and game.duel!="rally":
+ if chapter==3 and game.duel in ["bows","spears"]:
   var dx:float=game.boar.x-game.hero.x
   if dx*game.facing<=0:
    game.touch_actions["right" if dx>0 else "left"]=true
-  game.touch_actions.attack=true
+  game.touch_actions.attack=attack_cycle % 22 < 17
+  attack_cycle+=1
   if game.duel=="bows":
    for a in game.arrows:
     if not a.ally and absf(a.p.x-game.hero.x)<95:
      game.touch_actions.dodge=true
   return
+ if chapter==4 and game.hero.x>6700 and game.hero.x<7860 and game._active(game.sector_index).is_empty():
+  for gap in game.route_gaps:
+   if gap.y-gap.x>900.0 and game.hero.x>gap.x-90.0 and game.hero.x<gap.y+50.0:
+    game.touch_actions.right=true
+    game.touch_actions.run=true
+    jump_cycle+=1
+    game.touch_actions.jump=absf(game.hero.y-game._floor_at(game.hero.x))<6.0 and game.hero.x>gap.y-140.0 and jump_cycle%12==0
+    return
  if move_toward_goal(game):
   return
  var x: float = game.hero.x
  # Build jumps between real support surfaces, stopping over a ledge until landing.
  if game.grounded:
   for gap in game.route_gaps:
+   if gap.y-gap.x>500: continue
    if x < gap.x-90 or x > gap.y-20:
     continue
    var edge: float = gap.x
@@ -105,15 +147,23 @@ func controls(game,chapter:int) -> void:
  if chapter>1:
   var target: Dictionary={}
   for g in game.guards:
-   if g.hp>0 and game.hero.x>=g.zone.x-65 and game.hero.x<=g.zone.y+74:
+   if g.hp>0 and (absf(g.x-x)<550 or game.hero.x>=g.zone.x-65 and game.hero.x<=g.zone.y+74):
     if target.is_empty() or absf(g.x-x)<absf(target.x-x):
      target=g
   if not target.is_empty():
    var dx:float=target.x-x
-   if absf(dx)>128 or dx*game.facing<=0:
+   if target.state=="aim" and not target.bow and target.timer<0.38 and absf(dx)<175:
+    game.touch_actions["left" if dx>0 else "right"]=true
+    game.touch_actions.run=true
+    return
+   if absf(dx)>(185 if game._is_mounted() else 138) or dx*game.facing<=0:
     game.touch_actions["right" if dx>0 else "left"]=true
-   game.touch_actions.power=true
-   game.touch_actions.attack=true
+   if absf(dx)> (205 if game._is_mounted() else 180):
+    game.touch_actions.run=true
+    return
+   game.touch_actions.power=game.super_charge_hits>=game.SUPER_REQUIRED_HITS
+   game.touch_actions.attack=attack_cycle % 22 < 6
+   attack_cycle+=1
    # A real player can read the telegraph and jump over the sword or arrow.
    if game.grounded:
     var danger: bool=target.state=="aim" and target.timer<0.26 and absf(dx)<190

@@ -23,7 +23,7 @@ func _draw() -> void:
  _corner(Vector2(size.x - 8, 8), -1.0, 1.0)
  _corner(Vector2(8, size.y - 8), 1.0, -1.0)
  _corner(Vector2(size.x - 8, size.y - 8), -1.0, -1.0)
- var title := "ГЛАВА %s" % ROMAN[chapter - 1]
+ var title := tr("ГЛАВА %s") % ROMAN[chapter - 1]
  var title_width := ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
  draw_string(ThemeDB.fallback_font, Vector2((size.x - title_width) * 0.5, 19), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GOLD)
  draw_line(Vector2(22, 25), Vector2(size.x - 22, 25), Color("#466963"), 1)

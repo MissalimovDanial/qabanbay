@@ -141,13 +141,17 @@ func sprite(node: Node2D, name: String, at: Vector2, scale_factor: float, direct
  node.draw_texture_rect(asset.texture, Rect2(Vector2(bounds.position.x - pivot, -bounds.size.y), bounds.size), false, tint)
  node.draw_set_transform(Vector2.ZERO)
 
-func prop(node: CanvasItem, name: String, at: Vector2, size: Vector2, tint := Color.WHITE) -> void:
+func prop(node: CanvasItem, name: String, at: Vector2, size: Vector2, tint := Color.WHITE, wind_time: float = 0.0, wind_phase_x: float = 0.0) -> void:
  if not Engine.is_editor_hint() and (at.x+size.x*0.6< -80 or at.x-size.x*0.6>node.get_viewport_rect().size.x+80):return
- if name in ["tree","dead_tree"]:
-  var species:=clampi(landscape_chapter-1,0,4)
+ if name in ["tree","dead_tree","poplar"]:
+  var species:=1 if name=="poplar" else clampi(landscape_chapter-1,0,4)
   var extent:=roundf(maxf(size.x,size.y)*[1.22,1.13,1.12,1.07,0.86][species])
   var foot:=at.round()+Vector2(0,4)
-  node.draw_texture_rect_region(preload("res://art/animation/trees-by-chapter.png"),Rect2(foot-Vector2(extent/2,extent),Vector2.ONE*extent),Rect2(species*256,0,256,256),tint*_light_tint(landscape_chapter))
+  var shore_tint := Color("d8dfbd") if landscape_chapter==1 else Color.WHITE
+  var sway := 0.0 if Engine.is_editor_hint() else sin(wind_time*1.12+wind_phase_x*0.014)*0.0035
+  node.draw_set_transform(foot,sway)
+  node.draw_texture_rect_region(preload("res://art/animation/trees-by-chapter.png"),Rect2(Vector2(-extent/2,-extent),Vector2.ONE*extent),Rect2(species*256,0,256,256),tint*_light_tint(landscape_chapter)*shore_tint)
+  node.draw_set_transform(Vector2.ZERO)
   return
  if name == "steppe_bloom":
   _steppe_bloom(node, at, size)
@@ -229,15 +233,57 @@ func background(node:Node2D,camera:float,size:Vector2,chapter:int=1,length:float
 func yurt_foot(world_x:float,camera:float) -> Vector2:
  return Vector2(world_x-camera,550.0)
 
+func settlement_distant(node: Node2D, camera: float, layout: Dictionary) -> void:
+ if landscape_chapter!=2:return
+ for door in layout.get("doors",[]):
+  if door.kind!="passage":continue
+  var distant:Texture2D=preload("res://art/animation/chapter2/aul-distant.png")
+  # Only the tea gathering belongs to the distant landscape. The stable and
+  # lantern are foreground props attached to the playable ground below.
+  var center_x:float=door.at.x-camera+200.0 if Engine.is_editor_hint() else (door.at.x-camera)*0.78+200.0
+  var scale:float=0.42
+  var source:=Rect2(1450,0,722,724)
+  var target:=Rect2(center_x+270.0,door.at.y-622.0*scale,source.size.x*scale,source.size.y*scale)
+  node.draw_texture_rect_region(distant,target,source,Color(0.83,0.85,0.82,0.85))
+
 func settlement(node: Node2D, camera: float, layout: Dictionary) -> void:
+ if landscape_chapter>2:return
  if landscape_chapter==1:
   for marker in layout.get("decor",[]):
    if marker.name=="yurt":
-    var foot:=Vector2(marker.at.x-roundf(camera*0.66),552)
-    prop(node,"yurt",foot,Vector2(163,107),Color("e5dbc2"))
+    var foot:=Vector2(marker.at.x-roundf(camera),550)
+    prop(node,"yurt",foot,Vector2(300,204),Color("e5dbc2"))
  for door in layout.get("doors",[]):
   if door.kind=="passage":
-   prop(node,"yurt",yurt_foot(door.at.x,camera),Vector2(247,176),Color("f2e8db"))
+   if landscape_chapter==2:
+    var aul:Texture2D=preload("res://art/animation/chapter2/aul-props.png")
+    var stable:Texture2D=preload("res://art/animation/chapter2/aul-distant.png")
+    # Each prop group is planted separately at the exact playable ground
+    # baseline. The atlas contains no painted landscape or ground strip.
+    var x:float=door.at.x-camera
+    var stable_scale:float=0.42
+    var stable_source:=Rect2(0,0,1110,724)
+    var stable_target:=Rect2(x-600.0,door.at.y-622.0*stable_scale+18.0,stable_source.size.x*stable_scale,stable_source.size.y*stable_scale)
+    node.draw_texture_rect_region(stable,stable_target,stable_source)
+    var lantern_source:=Rect2(1110,0,340,724)
+    var lantern_target:=Rect2(x+250.0,door.at.y-625.0*stable_scale+14.0,lantern_source.size.x*stable_scale,lantern_source.size.y*stable_scale)
+    node.draw_texture_rect_region(stable,lantern_target,lantern_source)
+    var scale:float=500.0/724.0
+    var start_x:float=x-760.0
+    var yurt_origin:=Vector2(start_x+760.0*scale,door.at.y-597.0*scale+20.0)
+    # The carpet is baked into the atlas below the doorway. Keep the walls,
+    # threshold and side props; let the level ground show in front of the door.
+    var yurt_sections:=[
+     Rect2(760.0,0.0,700.0,555.0),
+     Rect2(760.0,555.0,230.0,169.0),
+     Rect2(1260.0,555.0,200.0,169.0),
+    ]
+    for section in yurt_sections:
+     var local:Vector2=section.position-Vector2(760.0,0.0)
+     var destination:=Rect2(yurt_origin+local*scale,section.size*scale)
+     node.draw_texture_rect_region(aul,destination,section)
+   else:
+    prop(node,"yurt",yurt_foot(door.at.x,camera),Vector2(247,176),Color("f2e8db"))
 
 func cairn(node:Node2D, base:Vector2, visited:bool, time:float) -> void:
  var p:=base.round()
@@ -355,6 +401,7 @@ func ground(node:Node2D,camera:float,width:float,floor_y:float,gaps:Array=[],rav
   var y := Land.surface(wx,land,floor_y)
   if y>9000:continue
   var p:=Vector2(roundf(wx-camera),roundf(y)+3)
+  if landscape_chapter==2 and absf(wx-8936)<825: continue
   var grass:=_grass_color(landscape_chapter)
   if landscape_chapter<=2:
    for blade in range(3):
@@ -382,6 +429,7 @@ func _surface_strip(node:Node2D,camera:float,width:float,floor_y:float,land:Arra
   if not _surface_meshes.has(key):
    var vertices:=PackedVector3Array()
    var uvs:=PackedVector2Array()
+   var colors:=PackedColorArray()
    var indices:=PackedInt32Array()
    for step in range(160):
     var x:=chunk*1920.0+step*12
@@ -389,25 +437,28 @@ func _surface_strip(node:Node2D,camera:float,width:float,floor_y:float,land:Arra
     var right:=Land.surface(x+12,land,floor_y)
     if left>10000 or right>10000:continue
     var index:=vertices.size()
-    for corner in range(4):
-     var wx:=x+(12 if corner%2==1 else 0)
-     var surface_y:=right if corner%2==1 else left
-     var below:=corner>=2
-     vertices.append(Vector3(wx,surface_y+((320.0 if below else 0.0)-lip),0))
-     var u:=fposmod(wx/960,2.0)
-     if u>1:u=2-u
-     uvs.append(Vector2(u,1 if below else 0))
-    indices.append_array(PackedInt32Array([index,index+1,index+2,index+2,index+1,index+3]))
+    for row in range(3):
+     for side in range(2):
+      var wx:=x+float(side*12)
+      var surface_y:=right if side==1 else left
+      vertices.append(Vector3(wx,surface_y+[0.0,38.0,320.0][row]-lip,0))
+      var u:=fposmod(wx/960,2.0)
+      if u>1:u=2-u
+      uvs.append(Vector2(u,[0.0,0.119,1.0][row]))
+      colors.append(Color(0.62,1.0,0.66) if landscape_chapter==1 and row==0 else Color.WHITE)
+    indices.append_array(PackedInt32Array([index,index+1,index+2,index+2,index+1,index+3,index+2,index+3,index+4,index+4,index+3,index+5]))
     var bed := vertices.size()
     for corner in range(4):
-     var edge := index + 2 + corner % 2
+     var edge := index + 4 + corner % 2
      vertices.append(vertices[edge]+Vector3(0,410.0 if corner>=2 else 0.0,0))
      uvs.append(Vector2(uvs[edge].x,0.73 if corner>=2 else 1.0))
+     colors.append(Color.WHITE)
     indices.append_array(PackedInt32Array([bed,bed+1,bed+2,bed+2,bed+1,bed+3]))
    var arrays:=[]
    arrays.resize(Mesh.ARRAY_MAX)
    arrays[Mesh.ARRAY_VERTEX]=vertices
    arrays[Mesh.ARRAY_TEX_UV]=uvs
+   arrays[Mesh.ARRAY_COLOR]=colors
    arrays[Mesh.ARRAY_INDEX]=indices
    var mesh:=ArrayMesh.new()
    if not vertices.is_empty():mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)

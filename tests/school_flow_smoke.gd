@@ -1,5 +1,5 @@
 extends SceneTree
-const GAME = preload("res://scripts/game.gd")
+const GAME = preload("res://scripts/gameplay_base.gd")
 var checks := 0
 var failures := 0
 

@@ -10,16 +10,16 @@ script = ExtResource("1")
 script = ExtResource("2")
 
 [node name="Level1" type="Marker2D" parent="MapLayout" unique_id=1853604727]
-position = Vector2(160, 528)
+position = Vector2(191, 551)
 
 [node name="Level2" type="Marker2D" parent="MapLayout" unique_id=1387916892]
-position = Vector2(325, 385)
+position = Vector2(285, 353)
 
 [node name="Level3" type="Marker2D" parent="MapLayout" unique_id=1306020730]
-position = Vector2(503, 470)
+position = Vector2(478, 482)
 
 [node name="Level4" type="Marker2D" parent="MapLayout" unique_id=862304005]
-position = Vector2(663, 319)
+position = Vector2(583, 324)
 
 [node name="Level5" type="Marker2D" parent="MapLayout" unique_id=1838382996]
-position = Vector2(798, 225)
+position = Vector2(743, 195)

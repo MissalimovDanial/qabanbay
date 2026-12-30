@@ -266,45 +266,6 @@ dimensions = Vector2(85, 45)
 
 
 
-[node name="Charm029" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(2094, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm030" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(2113, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm031" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(2167, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor012" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(3417, 550)
@@ -329,45 +290,6 @@ script = ExtResource("3")
 kind = "rock"
 
 dimensions = Vector2(85, 45)
-
-
-
-
-[node name="Charm041" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(3417, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm042" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(3436, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm043" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(3490, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
 
 
 
@@ -400,45 +322,6 @@ dimensions = Vector2(85, 45)
 
 
 
-[node name="Charm044" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(4152, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm045" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(4171, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm046" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(4225, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor017" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(4642, 550)
@@ -467,45 +350,6 @@ dimensions = Vector2(85, 45)
 
 
 
-[node name="Charm053" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(4642, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm054" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(4661, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm055" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(4715, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor018" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(5377, 550)
@@ -530,45 +374,6 @@ script = ExtResource("3")
 kind = "rock"
 
 dimensions = Vector2(85, 45)
-
-
-
-
-[node name="Charm056" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(5377, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm057" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(5396, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm058" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(5450, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
 
 
 
@@ -616,45 +421,6 @@ prop_name = "tree"
 
 
 
-[node name="Charm065" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(8145, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm066" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(8164, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm067" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(8218, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor024" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(8880, 550)
@@ -683,45 +449,6 @@ dimensions = Vector2(85, 45)
 
 
 
-[node name="Charm068" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(8880, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm069" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(8899, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm070" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(8953, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor028" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(10350, 550)
@@ -733,32 +460,6 @@ kind = "decor"
 dimensions = Vector2(50, 32)
 
 prop_name = "grass_tuft"
-
-
-
-
-[node name="Charm080" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(10350, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm081" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(10369, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
 
 
 
@@ -791,45 +492,6 @@ dimensions = Vector2(85, 45)
 
 
 
-[node name="Charm095" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(10595, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm096" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(10614, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm097" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(10668, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor036" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(12677, 550)
@@ -854,45 +516,6 @@ script = ExtResource("3")
 kind = "rock"
 
 dimensions = Vector2(85, 45)
-
-
-
-
-[node name="Charm098" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(12677, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm099" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(12696, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm100" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(12750, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
 
 
 
@@ -925,45 +548,6 @@ dimensions = Vector2(85, 45)
 
 
 
-[node name="Charm107" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(13363, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm108" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(13382, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm109" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(13436, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor042" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(14098, 550)
@@ -975,45 +559,6 @@ kind = "decor"
 dimensions = Vector2(50, 32)
 
 prop_name = "grass_tuft"
-
-
-
-
-[node name="Charm110" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(14142, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm111" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(14161, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm112" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(14179, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
 
 
 
@@ -1046,45 +591,6 @@ dimensions = Vector2(85, 45)
 
 
 
-[node name="Charm116" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(14931, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm117" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(14950, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm118" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(15004, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
 [node name="Decor045" type="Marker2D" parent="Layout/Scenery"]
 
 position = Vector2(15666, 550)
@@ -1109,45 +615,6 @@ script = ExtResource("3")
 kind = "rock"
 
 dimensions = Vector2(85, 45)
-
-
-
-
-[node name="Charm119" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(15666, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm120" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(15685, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
-
-
-
-
-[node name="Charm121" type="Marker2D" parent="Layout/Charms"]
-
-position = Vector2(15739, 490)
-
-script = ExtResource("3")
-
-kind = "charm"
-
-dimensions = Vector2(22, 22)
 
 
 

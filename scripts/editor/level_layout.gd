@@ -122,9 +122,14 @@ func _draw() -> void:
  layout.ravines=preload("res://scripts/landform.gd").covered_trail(layout.ravines,layout.doors)
  var home_spans := preload("res://scripts/landform.gd").yurt_clearance(layout.decor,layout.doors)
  _art.background(self,0,Vector2(world_length,720),chapter_number,world_length)
+ if chapter_number==2:
+  _art.settlement_distant(self,0,layout)
  _art.lakeside(self,layout.scenic_lakes,0,0)
- _art.settlement(self,0,layout)
+ if chapter_number!=2:
+  _art.settlement(self,0,layout)
  _art.ground(self,0,world_length,FLOOR_Y,layout.gaps,layout.ravines,layout.doors)
+ if chapter_number==2:
+  _art.settlement(self,0,layout)
  for lake in layout.lakes:
   draw_rect(Rect2(lake.x,FLOOR_Y+14,lake.y-lake.x,210),Color("287b9d"))
  for x in layout.checkpoints:
@@ -132,7 +137,7 @@ func _draw() -> void:
  for decor in layout.decor:
   if decor.name=="yurt": continue
   var at:Vector2=decor.at
-  if decor.name in ["rock","tree","dead_tree"] and not preload("res://scripts/landform.gd").clear_of_yurts(at.x,decor.size.x*0.5,home_spans):
+  if decor.name in ["rock","tree","poplar","dead_tree"] and not preload("res://scripts/landform.gd").clear_of_yurts(at.x,decor.size.x*0.5,home_spans):
    continue
   at.y=preload("res://scripts/landform.gd").surface(at.x,layout.ravines,FLOOR_Y)
   var support:int=int(decor.get("platform",-1))
@@ -153,6 +158,9 @@ func _draw() -> void:
   var at := preload("res://scripts/landform.gd").collectible_position(layout.charms[i], layout.platforms, layout.ravines)
   _art.asyk(self, at, i)
  for x in layout.guards:
+  if chapter_number==1:
+   _draw_actor("boar",0,Vector2(x,FLOOR_Y),-1)
+   continue
   _preview_actor("enemy",Vector2(x,preload("res://scripts/landform.gd").surface(x,layout.ravines,FLOOR_Y)),-1)
  _preview_actor("hero",layout.hero_spawn,1)
  if chapter_number<=2:

@@ -3,12 +3,13 @@ extends Control
 const IVORY := Color("f4ebcf")
 const BRONZE := Color("c5a76b")
 const INK := Color("141a20ec")
-var face: Texture2D
+const Portrait=preload("res://scripts/ui/story_portrait.gd")
+const Actors=preload("res://scripts/steppe_cast.gd")
 var age := 1
 var mirrored := false
 var fighter := ""
-var health := 6
-var maximum := 6
+var health := 7
+var maximum := 7
 var trail := 1.0
 var last_ratio := 1.0
 
@@ -16,8 +17,6 @@ func setup(chapter: int, enemy := false) -> void:
  age = chapter
  mirrored = enemy
  fighter = ("КАБАН" if age == 1 else "АРСЛАН") if enemy else ("ЕРАСЫЛ" if age == 1 else "КАБАНБАЙ")
- if not enemy:
-  face = load("res://art/animation/batyr-portraits.png")
  texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_filter = Control.MOUSE_FILTER_IGNORE
  queue_redraw()
@@ -43,29 +42,28 @@ func _draw() -> void:
  draw_rect(Rect2(bar+Vector2(0,2),Vector2(length,13)),INK)
  draw_line(bar,end,BRONZE,2)
  draw_line(bar+Vector2(0,14),end+Vector2(0,14),Color("937d58"),1)
- for pair in [[trail,Color("a64b3f")],[last_ratio,IVORY]]:
-  var width: float = floorf((length-4)*float(pair[0]))
-  var x := end.x-2-width if mirrored else start+2
-  if width>0:
-   draw_rect(Rect2(x,19,width,8),pair[1])
- for i in range(1,7):
-  var x:=roundf(start+length*i/7.0)
-  draw_line(Vector2(x,19),Vector2(x,27),Color("534c4480"),1)
+ var segment_count := maximum if mirrored else 7
+ var gap := 3.0
+ var segment_width := (length-4.0-gap*float(segment_count-1))/float(segment_count)
+ for i in range(segment_count):
+  var segment_x := start+2.0+float(i)*(segment_width+gap)
+  var slot := Rect2(segment_x,19,segment_width,8)
+  draw_rect(slot,Color("302b2b"))
+  if i < health:
+   draw_rect(slot,Color("d95245"))
+   draw_rect(Rect2(segment_x,19,segment_width,2),Color("ffb18a"))
+  elif float(i) < trail*float(segment_count):
+   draw_rect(slot,Color("9b6c5d"))
  var fin:=bar if mirrored else end
  var side:=1 if mirrored else -1
  draw_colored_polygon(PackedVector2Array([fin+Vector2(side*22,15),fin+Vector2(0,15),fin+Vector2(side*6,21),fin+Vector2(side*25,21)]),BRONZE)
  var align:=HORIZONTAL_ALIGNMENT_RIGHT if mirrored else HORIZONTAL_ALIGNMENT_LEFT
- draw_string(ThemeDB.fallback_font,Vector2(start,53)+Vector2(1,2),fighter,align,length,19,Color("12171b"))
- draw_string(ThemeDB.fallback_font,Vector2(start,53),fighter,align,length,19,IVORY)
- if not mirrored and face:
-  var cell:=face.get_width()/3.0
-  var i:=0 if age==1 else 1 if age<=3 else 2
-  draw_rect(Rect2(0,4,55,55),INK)
-  draw_texture_rect_region(face,Rect2(2,6,51,51),Rect2(i*cell,0,cell,face.get_height()))
-  draw_rect(Rect2(0,4,55,55),BRONZE,false,2)
- elif mirrored:
-  var p:=Vector2(size.x-32,25)
-  draw_colored_polygon(PackedVector2Array([p-Vector2(0,17),p+Vector2(17,0),p+Vector2(0,17),p-Vector2(17,0)]),INK)
-  draw_polyline(PackedVector2Array([p-Vector2(0,15),p+Vector2(15,0),p+Vector2(0,15),p-Vector2(15,0),p-Vector2(0,15)]),BRONZE,2)
-  draw_polyline(PackedVector2Array([p+Vector2(-7,-5),p+Vector2(0,7),p+Vector2(7,-5)]),IVORY,3)
-
+ draw_string(ThemeDB.fallback_font,Vector2(start,53)+Vector2(1,2),tr(fighter),align,length,19,Color("12171b"))
+ draw_string(ThemeDB.fallback_font,Vector2(start,53),tr(fighter),align,length,19,IVORY)
+ var origin:=Vector2(size.x-57,4) if mirrored else Vector2(0,4)
+ draw_rect(Rect2(origin,Vector2(55,55)),Color("5b2824") if mirrored else Color("134845"))
+ if mirrored and age==1:
+  draw_texture_rect_region(Portrait.COVERS,Rect2(origin+Vector2(2,2),Vector2(51,51)),Rect2(2,5,397,399))
+ else:
+  Portrait.paint(self,12 if mirrored else Actors.HERO_IDS[age-1],Rect2(origin+Vector2(2,2),Vector2(51,51)),not mirrored,0)
+ draw_rect(Rect2(origin,Vector2(55,55)),BRONZE,false,2)

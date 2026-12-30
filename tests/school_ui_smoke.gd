@@ -30,6 +30,20 @@ func run() -> void:
   game.training_stage = 6
   game.lesson_open = false
   check(not game.action_buttons.has("run"),"No speed modifier control")
+  check(game.SUPER_REQUIRED_HITS==5,"Power strike needs five successful normal hits")
+  game.stick.owner_id=7
+  game.stick.displacement=Vector2(0.65,0)
+  check(game._movement_axis()>0.0 and not game._wants_to_sprint(game._movement_axis()),"Partial joystick tilt walks")
+  game.stick.displacement=Vector2(1,0)
+  check(game._wants_to_sprint(game._movement_axis()),"Full joystick tilt runs")
+  game.stick.release()
+  game.super_charge_hits=4
+  game._refresh_ui()
+  check(game.action_buttons.power.charge_ratio==0.0,"Power button stays unlit before five hits")
+  game.super_charge_hits=5
+  game._refresh_ui()
+  check(game.action_buttons.power.charge_ratio==1.0,"Power button lights after five hits")
+  game.super_charge_hits=0
   game._attack()
   for f in range(19):
    game._tick(1.0/60)

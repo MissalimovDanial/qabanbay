@@ -3,7 +3,7 @@ extends Control
 ## Illustrated chapter cover. Scenes retain their own gameplay and Layout nodes.
 signal start_requested
 
-const CHAPTER_COVERS := preload("res://art/animation/chapter-covers.png")
+const CHAPTER_COVERS := preload("res://art/animation/batyr-chapters.png")
 const ROMAN := ["I", "II", "III", "IV", "V"]
 const PALETTES := [Color("5b9277"),Color("b47b55"),Color("6b8397"),Color("b28a63"),Color("7b809b")]
 const TAGLINES := ["БЕРЕГ ЗАЙСАНА","БАТА ПЕРЕД ПОХОДОМ","ВЫЗОВ НА КОНЯХ","ПЕШИЙ СТРОЙ","ПРИКРЫТЬ ОТХОД"]
@@ -20,8 +20,8 @@ var picture_caption: Label
 var difficulty_label: Label
 var start_button: Button
 var _built := false
-var scene_art=preload("res://scripts/level_art.gd").new()
-var hero_frames=preload("res://scripts/character_frames.gd").new()
+const Style=preload("res://scripts/ui/steppe_style.gd")
+var portrait:Control
 
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -43,7 +43,7 @@ func configure(number: int, chapter_stage: Dictionary, completed: bool, best_tim
 func _text(text_value: String, font_size: int, color_value: Color, at: Vector2, extent: Vector2, node_name: String) -> Label:
  var label := Label.new()
  label.name = node_name
- label.text = text_value
+ label.text = tr(text_value)
  label.position = at
  label.size = extent
  label.add_theme_font_size_override("font_size",font_size)
@@ -57,7 +57,8 @@ func _style(fill: Color, border: Color, width: int = 2) -> StyleBoxFlat:
  result.bg_color = fill
  result.border_color = border
  result.set_border_width_all(width)
- result.set_corner_radius_all(5)
+ result.anti_aliasing=false
+ result.border_width_bottom=5
  result.content_margin_left = 18
  result.content_margin_right = 18
  result.content_margin_top = 10
@@ -66,24 +67,31 @@ func _style(fill: Color, border: Color, width: int = 2) -> StyleBoxFlat:
 
 func _build_ui() -> void:
  _built = true
- _text("ҚАБАНБАЙ",36,Color("f3d18d"),Vector2(68,45),Vector2(500,52),"SeriesTitle")
- _text("П У Т Ь   Б А Т Ы Р А",13,Color("8eaea8"),Vector2(71,99),Vector2(400,24),"SeriesSubtitle")
- chapter_label = _text("",16,Color("d3b97f"),Vector2(71,167),Vector2(455,28),"ChapterLabel")
- place_label = _text("",16,Color("99d4c1"),Vector2(71,220),Vector2(452,34),"PlaceLabel")
- title_label = _text("",43,Color("fff0cf"),Vector2(68,260),Vector2(456,112),"ChapterTitle")
- title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- hook_label = _text("",22,Color("c6d1c9"),Vector2(71,377),Vector2(440,96),"ChapterHook")
- hook_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- picture_caption = _text("",13,Color("edd39c"),Vector2(649,587),Vector2(527,30),"PictureCaption")
- picture_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- difficulty_label = _text("",15,Color("d6caa8"),Vector2(71,482),Vector2(431,29),"DifficultyLabel")
- status_label = _text("",15,Color("99c6ad"),Vector2(72,526),Vector2(455,30),"CompletionStatus")
+ var series:=_text("КАБАНБАЙ",30,Style.LIT,Vector2(85,128),Vector2(536,42),"SeriesTitle")
+ Style.type(series,3)
+ chapter_label=_text("",20,Style.GOLD,Vector2(86,188),Vector2(540,34),"ChapterLabel")
+ Style.type(chapter_label)
+ place_label=_text("",19,Color("93e1ce"),Vector2(86,225),Vector2(592,38),"PlaceLabel")
+ title_label=_text("",40,Color("fff0cf"),Vector2(84,273),Vector2(590,95),"ChapterTitle")
+ title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ Style.type(title_label,4)
+ hook_label=_text("",23,Color("ffefd4"),Vector2(86,355),Vector2(575,120),"ChapterHook")
+ hook_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ picture_caption=_text("",20,Style.LIT,Vector2(742,580),Vector2(457,34),"PictureCaption")
+ picture_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ Style.type(picture_caption)
+ difficulty_label=_text("",18,Color("e7cb93"),Vector2(86,481),Vector2(570,32),"DifficultyLabel")
+ status_label=_text("",16,Color("9bd9bd"),Vector2(86,518),Vector2(576,30),"CompletionStatus")
+ portrait=preload("res://scripts/ui/story_portrait.gd").new()
+ portrait.position=Vector2(786,109)
+ portrait.size=Vector2(369,452)
+ add_child(portrait)
  start_button = Button.new()
  start_button.name = "StartButton"
- start_button.position = Vector2(71,582)
- start_button.size = Vector2(435,64)
- start_button.text = "Продолжить"
- start_button.add_theme_font_size_override("font_size",23)
+ start_button.position = Vector2(86,562)
+ start_button.size = Vector2(562,64)
+ start_button.text = tr("Продолжить")
+ Style.type(start_button,3)
  start_button.add_theme_color_override("font_color",Color("152d30"))
  start_button.add_theme_color_override("font_hover_color",Color("102529"))
  start_button.add_theme_color_override("font_pressed_color",Color("102529"))
@@ -95,65 +103,43 @@ func _build_ui() -> void:
  add_child(start_button)
 func _refresh() -> void:
  var index := chapter-1
- chapter_label.text = "ИСПЫТАНИЕ %s" % ROMAN[index]
- place_label.text = str(stage.get("place","Зайсан"))+"  ·  начало XVIII века"
- title_label.text = str(stage.get("title","Первое испытание")).to_upper()
- hook_label.text = stage.get("hook","Защити табун.")
- picture_caption.text = TAGLINES[index]
- difficulty_label.text = "Сложность: %s   ·   %d / 5" % [["начальная","умеренная","высокая","высокая","очень высокая"][index],chapter]
- status_label.text = "ПРОЙДЕНО  ·  ЛУЧШЕЕ ВРЕМЯ %s" % best_time_text if is_completed else ""
+ portrait.set_speaker("Ерасыл" if chapter==1 else "Кабанбай",chapter)
+ chapter_label.text = tr("ИСПЫТАНИЕ %s") % ROMAN[index]
+ place_label.text = tr(str(stage.get("place","Зайсан")))+tr("  ·  начало XVIII века")
+ title_label.text = tr(str(stage.get("title","Первое испытание"))).to_upper()
+ Style.type(title_label,3 if title_label.text.length()>22 else 4)
+ hook_label.text = tr(str(stage.get("hook","Защити табун.")))
+ picture_caption.text = tr(TAGLINES[index])
+ difficulty_label.text = tr("Сложность: %s   ·   %d / 5") % [tr(["начальная","умеренная","высокая","высокая","очень высокая"][index]),chapter]
+ status_label.text = tr("ПРОЙДЕНО  ·  ЛУЧШЕЕ ВРЕМЯ %s") % best_time_text if is_completed else ""
  queue_redraw()
 
 func _draw() -> void:
- var accent: Color = PALETTES[chapter-1]
- draw_rect(Rect2(0,0,1280,720),Color("09252c"))
- var image_box := Rect2(360,0,920,720)
- draw_texture_rect_region(CHAPTER_COVERS,image_box,cover_region(chapter-1,image_box.size))
- for column in range(64):
-  var x:=column*12.0
-  var opacity:=1.0-smoothstep(370.0,730.0,x)
-  draw_rect(Rect2(x,0,12,720),Color(0.042,0.114,0.137,opacity))
- for stripe in range(30):
-  draw_rect(Rect2(525,530+stripe*7,755,7),Color(0.034,0.075,0.089,smoothstep(0,22,stripe)*0.83))
- draw_rect(Rect2(26,26,1228,668),Color("ab925e"),false,2)
- for corner in [Vector2(26,26),Vector2(1254,26),Vector2(26,694),Vector2(1254,694)]:
-  var sign_x:=1 if corner.x<640 else -1
-  var sign_y:=1 if corner.y<360 else -1
-  var motif:=PackedVector2Array()
-  for offset in [Vector2(0,39),Vector2(8,39),Vector2(8,18),Vector2(18,18),Vector2(18,8),Vector2(39,8),Vector2(39,0)]:
-   motif.append(corner+offset*Vector2(sign_x,sign_y))
-  draw_polyline(motif,Color("e6ca88"),3)
- draw_rect(Rect2(71,146,425,2),accent)
- draw_rect(Rect2(714,632,393,2),Color("c29b60"))
- # Chapter seal is a native, readable overlay rather than text painted into art.
- draw_circle(Vector2(1183,91),32,Color("102f37"))
- draw_arc(Vector2(1183,91),32,0,TAU,40,Color("d6b779"),2)
- draw_circle(Vector2(1183,91),27,Color("254747"))
- var seal_text: String = ROMAN[chapter-1]
- var font := ThemeDB.fallback_font
- var text_size := font.get_string_size(seal_text,HORIZONTAL_ALIGNMENT_LEFT,-1,22)
- draw_string(font,Vector2(1183-text_size.x/2,99),seal_text,HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color("ffe3a0"))
- for i in range(5):
-  var p := Vector2(465+(i-4)*15,497)
-  draw_colored_polygon(PackedVector2Array([p+Vector2(0,-4),p+Vector2(4,0),p+Vector2(0,4),p+Vector2(-4,0)]),Color("d4b77e") if i<chapter else Color("3b5556"))
+ draw_texture_rect_region(CHAPTER_COVERS,Rect2(0,0,1280,720),cover_region(chapter-1,Vector2(1280,720)))
+ draw_rect(Rect2(0,0,1280,720),Color("14172266"))
+ Style.rim(self,Rect2(42,79,654,592),Color("093b3def"))
+ draw_rect(Rect2(85,173,562,2),Style.GOLD)
+ Style.horns(self,Vector2(602,142),4,Style.GOLD)
+ Style.rim(self,Rect2(741,551,459,76),Color("093535"))
+ for n in range(5):
+  var p:=Vector2(523+n*25,489)
+  draw_rect(Rect2(p,Vector2(17,10)),Style.GOLD if n<chapter else Color("5e7261"))
 
 static func cover_region(index: int, target_size: Vector2) -> Rect2:
- var cell := CHAPTER_COVERS.get_size() / Vector2(3, 2)
+ var cell := CHAPTER_COVERS.get_size() / Vector2(2, 3)
  var crop := cell
  var aspect := target_size.x / target_size.y
  if cell.x / cell.y < aspect:
   crop.y = cell.x / aspect
  else:
   crop.x = cell.y * aspect
- return Rect2(Vector2(index % 3, floori(index / 3.0)) * cell + (cell - crop) * 0.5, crop)
+ return Rect2(Vector2(index % 2, floori(index / 2.0)) * cell + (cell - crop) * 0.5, crop)
 
-func draw_story(node:Node2D,index:int,time:float,first:bool) -> void:
- node.draw_rect(Rect2(0,0,1280,720),Color("182b2b"))
+func draw_story(node:Node2D,index:int,_time:float,first:bool)->void:
  node.draw_set_transform(Vector2.ZERO)
  node.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
- scene_art.background(node,time*10,Vector2(1280,720),chapter)
- scene_art.ground(node,0,1280,550,[],[])
- hero_frames.hero_age=chapter
- hero_frames.pose(node,"hero","idle",int(time*4)%6,Vector2(720,550))
- for i in range(20):
-  node.draw_rect(Rect2(0,398+i*14,1280,14),Color(0.04,0.08,0.10,i/22.0))
+ var tile:=5 if index==5 and not first else chapter-1
+ node.draw_texture_rect_region(CHAPTER_COVERS,Rect2(0,0,1280,720),cover_region(tile,Vector2(1280,720)))
+ node.draw_rect(Rect2(0,0,1280,720),Color("121b22a0"))
+ for x in range(30,1280,58):
+  for y in [24,692]:Style.horns(node,Vector2(x,y),3,Color("f7c876d3"))

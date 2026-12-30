@@ -11,7 +11,7 @@ extends Marker2D
  set(value):
   dimensions = Vector2(maxf(1, absf(value.x)), maxf(1, absf(value.y)))
   _changed()
-@export_enum("tree", "grass_tuft", "reeds", "yurt", "crate", "banner", "dead_tree", "tumbleweed", "steppe_bloom", "rock") var prop_name: String = "tree":
+@export_enum("tree", "poplar", "grass_tuft", "reeds", "yurt", "crate", "banner", "dead_tree", "tumbleweed", "steppe_bloom", "rock") var prop_name: String = "tree":
  set(value):
   prop_name = value
   _changed()

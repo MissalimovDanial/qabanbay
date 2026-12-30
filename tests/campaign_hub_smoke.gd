@@ -22,11 +22,12 @@ func _initialize() -> void:
  call_deferred("run")
 
 func run() -> void:
+ TranslationServer.set_locale("ru")
  fixture([])
  var hub = load("res://scenes/campaign_map.tscn").instantiate()
  root.add_child(hub)
  hub.set_process(false)
- check(Hub.SAVE_PATH == "user://ayagoz_campaign.cfg","School project has a separate progress file")
+ check(Hub.SAVE_PATH == preload("res://scripts/chapter_data.gd").SAVE_PATH and Hub.SAVE_PATH == "user://steppe_sand_campaign.cfg","Map and campaign must share the active progress file")
  check(hub.unlocked_count == 1 and hub.selected == 0,"Fresh journey starts at chapter one")
  for i in range(5):
   check(hub.can_launch(i) == (i==0),"Fresh chapter %d lock" % (i+1))
@@ -58,8 +59,8 @@ func run() -> void:
   for i in range(5):
    check(hub.can_launch(i) == (i<mini(5,count+1)),"Sequential access %d:%d" % [count,i])
   hub._select(0)
-  check(not hub.launch_button.disabled and hub.launch_button.text.contains("ещё"),"Completed chapters remain replayable")
- check(hub.header.text == "ЛЕТОПИСЬ АЯГОЗА","All five chapters show completion greeting")
+  check(not hub.launch_button.disabled and hub.launch_button.text == "Повторить","Completed chapters remain replayable")
+ check(hub.header.text == "КАБАНБАЙ","Completed atlas retains campaign title")
  check(hub.progress.text.begins_with("5 из 5"),"Progress shows five completed chapters")
  for i in range(5):
   check(ResourceLoader.exists("res://scenes/%s.tscn" % Hub.SCENES[i]),"Native scene exists for chapter %d" % (i+1))
@@ -79,6 +80,32 @@ func run() -> void:
  check(hub.selected == 4,"Selection clamps above the fifth chapter")
  check(hub.node_buttons.size() == 5,"Every chapter has a clickable map target")
  hub.queue_free()
+ await process_frame
+ # Use the actual map buttons and asynchronous scene loader for all five chapters.
+ for i in range(5):
+  check(change_scene_to_file("res://scenes/campaign_map.tscn")==OK,"Map startup")
+  await scene_changed
+  await process_frame
+  var atlas=current_scene
+  atlas._node_names[i].pressed.emit()
+  check(atlas.selected==i,"Scroll selects chapter %d"%i)
+  atlas.node_buttons[(i+1)%5].pressed.emit()
+  check(atlas.selected==(i+1)%5,"Medallion selects next chapter")
+  atlas.node_buttons[i].pressed.emit()
+  check(not atlas.launch_button.disabled,"Replay is enabled")
+  atlas.launch_button.pressed.emit()
+  await scene_changed
+  check(current_scene.scene_file_path=="res://scenes/"+Hub.SCENES[i]+".tscn","Correct chapter was loaded")
+  check(current_scene.chapter_screen.visible,"Cover visible after loading")
+  current_scene.audio.enabled=false
+  current_scene.chapter_screen.start_requested.emit()
+  while current_scene.phase==current_scene.Phase.INTRO:current_scene._advance()
+  check(current_scene.phase==current_scene.Phase.EXPLORE,"Map to playable scene")
+  await process_frame
+  await process_frame
+ await process_frame
+ current_scene.queue_free()
+ await process_frame
  await process_frame
  print("Campaign hub: %d checks, %d failures" % [checks,failures])
  quit(1 if failures else 0)

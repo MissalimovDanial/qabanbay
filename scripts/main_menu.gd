@@ -1,159 +1,118 @@
 extends Node2D
+const UI=preload("res://scripts/orda/kit.gd")
+@export_range(0,3650) var debug_override_days:=0
+enum Motion { WALK, PAUSE, CABINET, TEA, FIRE, WEAPONS }
+var state:=Motion.WALK
+var step:=0
+var time:=0.0
+var elapsed:=0.0
+var x:=640.0
+var travel:=0.0
+var actor:Sprite2D
+var shadow:TextureRect
+var door:TextureRect
+var cabinet:Panel
+var flame:TextureRect
+var days:Label
+var menu_root:Control
+var moves:Array[Marker2D]
+var day_count:=0
+var ledger
 
-## Mobile-first title screen. The same pixel-cast bank used by the levels is
-## used here, so the young Kabанбай keeps one consistent silhouette.
-const Cast = preload("res://scripts/cast_motion.gd")
-const YURT = preload("res://art/animation/yurt-interior.png")
-const GOLD := Color("e9c781")
-const CREAM := Color("f8e7bf")
-const INK := Color("102f35")
+func _ready()->void:
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	ledger=get_node("/root/BatyrProgress")
+	ledger.visit()
+	moves=[$Cabinet,$Dastarkhan,$Fire,$Weapons]
+	var wall:=UI.art(self,"yurt",0,0,1280,720)
+	cabinet=UI.panel(self,42,292,166,224)
+	for i in 3:
+		UI.bar(cabinet,12,61+i*63,142,6,Color("b97336"))
+		for j in 3:UI.icon(cabinet,11,15+j*45,20+i*63)
+	door=UI.image(self,UI.crop(wall.texture,Rect2(21,146,83,112)),42,292,166,224)
+	flame=UI.image(self,UI.crop(wall.texture,Rect2(440,221,22,36)),880,442,44,72)
+	shadow=UI.image(self,UI.crop(preload("res://art/zaisan/details.png"),Rect2(192,64,64,64)),0,455,134,128)
+	shadow.modulate=Color("21112691")
+	actor=Sprite2D.new()
+	add_child(actor)
+	actor.scale=Vector2.ONE*2
+	actor.offset=Vector2(0,-64)
+	menu_root=Control.new()
+	menu_root.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(menu_root)
+	UI.art(menu_root,"crest",320,-2,640,196)
+	UI.label(menu_root,"КАБАНБАЙ",404,71,472,52,5,UI.GOLD)
+	UI.label(menu_root,"Путь батыра",404,121,472,27,2)
+	days=UI.badge(menu_root,1,"",24,30,286)
+	UI.badge(menu_root,0,tr("Асыки")+": "+str(ledger.balance),1010,30,246)
+	for i in 3:
+		var b:=UI.button(menu_root,["ИГРАТЬ","ПРОКАЧКА","НАСТРОЙКИ"][i],94+370*i,602,352,86,[_play,_upgrade,_settings][i],2 if i==0 else 0,3)
+		UI.icon(b,i+2,24,21)
+		UI.icon(b,11,289,21)
+	if ledger.write_error:UI.label(menu_root,"Ошибка сохранения",435,185,410,46,2)
+	_refresh_age()
+	_process(0)
 
-var clock := 0.0
-var menu_root: Control
-var settings_panel: PanelContainer
-var sound_on := true
-var full_screen := false
+func _refresh_age()->void:
+	day_count=debug_override_days if debug_override_days>0 else ledger.days.size()
+	days.text=tr("Дней в игре")+": "+str(day_count)
+	actor.texture=load(UI.ART+"age"+str(ledger.age(day_count))+".png")
+	actor.hframes=12
+	actor.vframes=6
 
-func _ready() -> void:
- texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
- _build_menu()
- queue_redraw()
+func _process(dt:float)->void:
+	time+=dt
+	elapsed+=dt
+	if time>=30:
+		time-=30
+		ledger.visit()
+		_refresh_age()
+	var target:=moves[step].position
+	var open:=0.0
+	var row:=0
+	var frame:=floori(time*6)%12
+	if state==Motion.WALK:
+		actor.flip_h=target.x<x
+		var old:=x
+		x=move_toward(x,target.x,dt*122)
+		travel+=absf(x-old)
+		row=1
+		frame=floori(travel/10.0)%12
+		if x==target.x:
+			elapsed=0
+			state=Motion.PAUSE
+	elif state==Motion.PAUSE:
+		if elapsed>.36:
+			state=Motion.CABINET+step
+			elapsed=0
+	else:
+		actor.flip_h=step in [0,1]
+		var t:float=clampf(elapsed/[2.8,3.0,3.6,2.6][step],0,1)
+		row=2+step
+		frame=mini(11,floori(t*12))
+		if state==Motion.CABINET:open=smoothstep(.2,.42,t)-smoothstep(.65,.84,t)
+		if t>=1:
+			state=Motion.WALK
+			elapsed=0
+			step=(step+1)%4
+	cabinet.visible=open>0
+	door.visible=open>0
+	door.size.x=roundf(166-145*open)
+	flame.size.y=72+roundf(3*sin(time*12)+4*sin(time*19))
+	flame.position.y=514-flame.size.y
+	actor.frame=row*12+frame
+	actor.position=Vector2(roundf(x),target.y)
+	shadow.position=actor.position-Vector2(67,126)
 
-func _process(delta: float) -> void:
- clock += delta
- queue_redraw()
+func _play()->void:
+	ledger.mode=0
+	get_tree().change_scene_to_file("res://scenes/modes.tscn")
 
-func _style(fill: Color, border: Color, radius := 12, width := 2) -> StyleBoxFlat:
- var box := StyleBoxFlat.new()
- box.bg_color = fill
- box.border_color = border
- box.set_border_width_all(width)
- box.set_corner_radius_all(radius)
- box.content_margin_left = 18
- box.content_margin_right = 18
- box.content_margin_top = 10
- box.content_margin_bottom = 10
- return box
+func _upgrade()->void:
+	get_tree().change_scene_to_file("res://scenes/armory.tscn")
 
-func _button(caption: String, at: Vector2, action: Callable) -> Button:
- var button := Button.new()
- button.text = caption
- button.position = at
- button.size = Vector2(300, 58)
- button.focus_mode = Control.FOCUS_NONE
- button.add_theme_font_size_override("font_size", 22)
- button.add_theme_color_override("font_color", CREAM)
- button.add_theme_color_override("font_hover_color", Color("fff5d1"))
- button.add_theme_stylebox_override("normal", _style(Color("102f35e6"), GOLD, 12, 2))
- button.add_theme_stylebox_override("hover", _style(Color("245c5c"), Color("fff0aa"), 12, 3))
- button.add_theme_stylebox_override("pressed", _style(Color("34766b"), Color("fff5c4"), 12, 3))
- button.pressed.connect(action)
- menu_root.add_child(button)
- return button
+func _settings()->void:
+	get_tree().change_scene_to_file("res://scenes/settings.tscn")
 
-func _build_menu() -> void:
- var layer := CanvasLayer.new()
- add_child(layer)
- menu_root = Control.new()
- menu_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- menu_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
- layer.add_child(menu_root)
- _button("ИГРАТЬ", Vector2(820, 385), _play)
- _button("ТРЕНИРОВОЧНАЯ БАЗА", Vector2(820, 455), _training)
- _button("НАСТРОЙКИ", Vector2(820, 525), _settings)
- var caption := Label.new()
- caption.text = "Путь батыра"
- caption.position = Vector2(820, 90)
- caption.size = Vector2(370, 60)
- caption.add_theme_font_size_override("font_size", 42)
- caption.add_theme_color_override("font_color", GOLD)
- caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
- menu_root.add_child(caption)
- var sub := Label.new()
- sub.text = "КАБАНБАЙ  ·  ПИКСЕЛЬНАЯ СТЕПЬ"
- sub.position = Vector2(820, 148)
- sub.size = Vector2(370, 30)
- sub.add_theme_font_size_override("font_size", 14)
- sub.add_theme_color_override("font_color", CREAM)
- sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
- menu_root.add_child(sub)
-
-func _play() -> void:
- get_tree().change_scene_to_file("res://scenes/campaign_map.tscn")
-
-func _training() -> void:
- get_tree().change_scene_to_file("res://scenes/main.tscn")
-
-func _settings() -> void:
- if is_instance_valid(settings_panel):
-  settings_panel.queue_free()
-  settings_panel = null
-  return
- settings_panel = PanelContainer.new()
- settings_panel.position = Vector2(730, 205)
- settings_panel.size = Vector2(480, 145)
- settings_panel.add_theme_stylebox_override("panel", _style(Color("0d2930ed"), GOLD, 14, 2))
- menu_root.add_child(settings_panel)
- var column := VBoxContainer.new()
- column.add_theme_constant_override("separation", 8)
- settings_panel.add_child(column)
- var title := Label.new()
- title.text = "НАСТРОЙКИ"
- title.add_theme_font_size_override("font_size", 18)
- title.add_theme_color_override("font_color", GOLD)
- title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- column.add_child(title)
- var sound := Button.new()
- sound.text = "Звук: ВКЛ" if sound_on else "Звук: ВЫКЛ"
- sound.add_theme_font_size_override("font_size", 16)
- sound.pressed.connect(func():
-  sound_on = not sound_on
-  sound.text = "Звук: ВКЛ" if sound_on else "Звук: ВЫКЛ"
- )
- column.add_child(sound)
- var close := Button.new()
- close.text = "Закрыть"
- close.add_theme_font_size_override("font_size", 16)
- close.pressed.connect(_settings)
- column.add_child(close)
-
-func _draw() -> void:
- var viewport: Vector2 = get_viewport_rect().size
- draw_rect(Rect2(Vector2.ZERO, viewport), Color("0a2028"))
- if YURT:
-  var source: Vector2 = YURT.get_size()
-  draw_texture_rect_region(YURT, Rect2(Vector2.ZERO, viewport), Rect2(Vector2.ZERO, source), Color.WHITE)
- # A warm translucent vignette keeps menu text legible without hiding the
- # pixel-art yurt interior.
- draw_rect(Rect2(Vector2(viewport.x * .56, 0), Vector2(viewport.x * .44, viewport.y)), Color(0.02,0.10,0.12,0.42))
- var phase: float = fposmod(clock, 8.0)
- var going_right: bool = phase < 4.0
- var travel: float = pingpong(clock * 0.36, 1.0)
- var anchor: Vector2 = Vector2(300, 530).lerp(Vector2(620, 530), travel)
- var frame: float = fposmod(clock * 5.0, 6.0) if absf(anchor.x - 460.0)>12.0 else 0.0
- # Armor and weapons are deliberately anchored to the floor, not floating in
- # the room; they read as a small interactive dressing area.
- _draw_armor(Vector2(260, 530))
- _draw_weapon_rack(Vector2(650, 530))
- Cast.paint(self, "youth", 1 if going_right else 0, frame, anchor, 1.0 if going_right else -1.0, Cast.HERO_SCALE[0])
- draw_string(ThemeDB.fallback_font, Vector2(285, 635), "Доспехи", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f3d49a"))
- draw_string(ThemeDB.fallback_font, Vector2(603, 635), "Оружие", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f3d49a"))
-
-func _draw_armor(at: Vector2) -> void:
- draw_line(at+Vector2(0,-155), at+Vector2(0,-38), Color("6e4735"), 7, true)
- draw_line(at+Vector2(-38,-128), at+Vector2(38,-128), Color("6e4735"), 5, true)
- draw_circle(at+Vector2(0,-154), 15, Color("c5a66c"))
- draw_colored_polygon(PackedVector2Array([at+Vector2(-31,-115),at+Vector2(31,-115),at+Vector2(43,-44),at+Vector2(-43,-44)]), Color("395d61"))
- draw_polyline(PackedVector2Array([at+Vector2(-31,-115),at+Vector2(31,-115),at+Vector2(43,-44),at+Vector2(-43,-44),at+Vector2(-31,-115)]), GOLD, 3, true)
- draw_line(at+Vector2(-2,-106),at+Vector2(-2,-49),Color("d39d55"),3,true)
-
-func _draw_weapon_rack(at: Vector2) -> void:
- draw_line(at+Vector2(-32,-42),at+Vector2(-32,-164),Color("6e4735"),6,true)
- draw_line(at+Vector2(32,-42),at+Vector2(32,-164),Color("6e4735"),6,true)
- draw_line(at+Vector2(-45,-145),at+Vector2(45,-145),Color("6e4735"),5,true)
- draw_line(at+Vector2(-22,-150),at+Vector2(31,-70),Color("d5bd86"),4,true)
- draw_colored_polygon(PackedVector2Array([at+Vector2(26,-76),at+Vector2(40,-60),at+Vector2(23,-65)]),Color("e7d9aa"))
- draw_line(at+Vector2(-4,-146),at+Vector2(-50,-77),Color("8e5f40"),5,true)
- draw_colored_polygon(PackedVector2Array([at+Vector2(-56,-83),at+Vector2(-67,-70),at+Vector2(-51,-74)]),Color("e7d9aa"))
+func _unhandled_input(event:InputEvent)->void:
+	if event.is_action_pressed("ui_accept"):_play()
